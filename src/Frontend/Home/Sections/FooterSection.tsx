@@ -126,13 +126,13 @@ export default function FooterSection() {
     <footer
       id="contact"
       ref={footerRef}
-      className="relative w-full overflow-hidden bg-gradient-to-b from-white via-[#FFFBF7] to-[#FFF4E8] text-[#141210] border-t border-orange-200/80 pt-20 sm:pt-28 pb-6 font-sans select-none"
+      className="relative w-full overflow-hidden bg-gradient-to-b from-white via-[#FFFBF7] to-[#FFF4E8] text-[#141210] border-t border-orange-200/80 pt-12 sm:pt-16 pb-5 font-sans select-none"
     >
       <div className="relative z-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-12">
         {/* ============================================================
             TOP STAGE: Headline + Clean Direct Inquiry Card
            ============================================================ */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center pb-16 sm:pb-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center pb-10 sm:pb-12">
           {/* Left: Collaboration Statement */}
           <div className="lg:col-span-7 space-y-5">
             <h2 className="footer-stagger text-4xl sm:text-6xl lg:text-7xl font-semibold tracking-[-0.035em] text-[#141210] leading-[1.03] max-w-2xl">
@@ -180,7 +180,7 @@ export default function FooterSection() {
         {/* ============================================================
             MIDDLE ARCHITECTURE GRID: Links, Capabilities, Socials & Clocks
            ============================================================ */}
-        <div className="footer-stagger grid grid-cols-2 lg:grid-cols-4 gap-8 py-12 border-y border-orange-200/70">
+        <div className="footer-stagger grid grid-cols-2 lg:grid-cols-4 gap-8 py-8 border-y border-orange-200/70">
           {/* Navigation */}
           <div>
             <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#EA580C] mb-4">
@@ -265,7 +265,7 @@ export default function FooterSection() {
         {/* ============================================================
             UTILITY BAR + MONUMENTAL SCROLL-REVEAL BRAND WORDMARK
            ============================================================ */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 pb-4 text-xs text-stone-500">
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 pb-2 text-xs text-stone-500">
           <div>© 2026 adstudioX. All rights reserved.</div>
 
           <button

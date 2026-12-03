@@ -158,7 +158,7 @@ export default function CtaSection() {
     <section
       id="cta"
       ref={sectionRef}
-      className="relative w-full bg-[#FFFCF9] py-16 sm:py-24 px-4 sm:px-8 border-t border-orange-100 font-sans overflow-hidden"
+      className="relative w-full bg-[#FFFCF9] py-8 sm:py-12 px-4 sm:px-8 border-t border-orange-100 font-sans overflow-hidden"
     >
       <style>{`
         @keyframes cta-float {
@@ -168,7 +168,7 @@ export default function CtaSection() {
       `}</style>
 
       <div className="max-w-6xl mx-auto">
-        <div className="cta-card-shell relative w-full min-h-[340px] sm:min-h-[390px] rounded-[28px] bg-white border border-orange-200/75 shadow-[0_24px_64px_-24px_rgba(234,88,12,0.14),0_8px_24px_-12px_rgba(20,18,16,0.05)] px-6 py-16 sm:py-20 flex flex-col items-center justify-center overflow-hidden">
+        <div className="cta-card-shell relative w-full min-h-[300px] sm:min-h-[330px] rounded-[28px] bg-white border border-orange-200/75 shadow-[0_24px_64px_-24px_rgba(234,88,12,0.14),0_8px_24px_-12px_rgba(20,18,16,0.05)] px-6 py-12 sm:py-14 flex flex-col items-center justify-center overflow-hidden">
           {/* Whisper-soft warm orange center radial backdrop */}
           <div
             aria-hidden="true"

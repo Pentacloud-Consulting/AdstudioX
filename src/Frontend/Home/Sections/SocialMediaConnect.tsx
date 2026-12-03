@@ -140,7 +140,7 @@ export default function SocialMediaConnect() {
     <section
       id="connect"
       ref={sectionRef}
-      className="relative w-full bg-white py-20 sm:py-28 px-4 sm:px-8 border-t border-orange-100 font-sans overflow-hidden"
+      className="relative w-full bg-white py-12 sm:py-16 px-4 sm:px-8 border-t border-orange-100 font-sans overflow-hidden"
     >
       <style>{`
         @keyframes trace-pulse-left {
@@ -152,7 +152,7 @@ export default function SocialMediaConnect() {
 
       <div className="max-w-5xl mx-auto flex flex-col items-center">
         {/* Main Centered Headline */}
-        <h2 className="connect-reveal text-center text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-[#141210] leading-[1.12] max-w-xl mb-8 sm:mb-10">
+        <h2 className="connect-reveal text-center text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-[#141210] leading-[1.12] max-w-xl mb-5 sm:mb-6">
           Connect with all channels
           <span className="block bg-gradient-to-r from-[#EA580C] via-[#F97316] to-[#FB923C] bg-clip-text text-transparent mt-1">
             for unified impact
@@ -162,7 +162,7 @@ export default function SocialMediaConnect() {
         {/* ============================================================
             STEPPED PLATFORM ARCH + INTERACTIVE SOCIAL GRID BOX
            ============================================================ */}
-        <div className="connect-reveal relative w-full max-w-[780px] mt-4 sm:mt-6 pb-6">
+        <div className="connect-reveal relative w-full max-w-[780px] mt-2 sm:mt-3 pb-4">
           {/* Desktop Stepped SVG Border & Circuit Connections (replaces top card border so lines flow seamlessly through every card) */}
           <div className="hidden sm:block relative w-full h-[100px] pointer-events-none select-none">
             <svg

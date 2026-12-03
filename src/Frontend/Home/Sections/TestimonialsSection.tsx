@@ -329,7 +329,7 @@ export default function TestimonialsSection() {
     <section
       id="testimonials"
       ref={sectionRef}
-      className="relative w-full bg-white py-20 sm:py-28 px-4 sm:px-8 border-t border-orange-100 overflow-hidden font-sans"
+      className="relative w-full bg-white pt-12 sm:pt-16 pb-6 sm:pb-8 px-4 sm:px-8 border-t border-orange-100 overflow-hidden font-sans"
     >
       <div className="max-w-6xl mx-auto">
         {/* ============================================================
@@ -382,7 +382,7 @@ export default function TestimonialsSection() {
            ============================================================ */}
         <div
           onPointerDown={handlePointerDown}
-          className="relative w-full mt-14 sm:mt-18 overflow-hidden py-4 cursor-grab active:cursor-grabbing select-none touch-pan-y"
+          className="relative w-full mt-8 sm:mt-10 overflow-hidden pt-2 pb-3 cursor-grab active:cursor-grabbing select-none touch-pan-y"
           style={{
             maskImage:
               "linear-gradient(to right, transparent 0%, black 7%, black 93%, transparent 100%)",
