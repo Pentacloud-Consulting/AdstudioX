@@ -262,7 +262,6 @@ const Navbar: React.FC<SwissGridProps> = ({
                       <span className="text-[11px] font-mono font-semibold tracking-[0.22em] uppercase transition-colors duration-300 text-[#EA580C] group-hover:text-orange-300">
                         {item.num}
                       </span>
-                      <span className="h-px w-8 bg-orange-200 group-hover:bg-orange-400/50 group-hover:w-12 transition-all duration-500" />
                     </div>
 
                     <div className="relative mt-6">
@@ -297,9 +296,9 @@ const Navbar: React.FC<SwissGridProps> = ({
                               onClick={(e) => handleNavClick(e, opt.href)}
                               className="group/opt flex items-center justify-between py-2.5 text-[13px] font-sans tracking-wide text-[#141210]/85 group-hover:text-white/90 hover:!text-orange-400 transition-colors duration-200"
                             >
-                              <span className="flex items-center gap-3">
-                                <span className="w-2.5 group-hover/opt:w-5 h-[1.5px] rounded-full bg-[#EA580C] group-hover:bg-orange-400 transition-all duration-300" />
-                                <span className="font-normal group-hover/opt:translate-x-0.5 transition-transform duration-200">
+                              <span className="flex items-center gap-2.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C] group-hover:bg-orange-400 group-hover/opt:scale-125 transition-all duration-300" />
+                                <span className="font-normal group-hover/opt:translate-x-1 transition-transform duration-200">
                                   {opt.label}
                                 </span>
                               </span>

@@ -20,7 +20,7 @@ const SERVICE_SLIDES: ServiceSlide[] = [
     tag: "UNIFIED COMMAND",
     title: "Every social platform, orchestrated from one studio.",
     description:
-      "We eliminate fragmented agency workflows by connecting Instagram Reels, TikTok, YouTube Shorts, and X into a single cinema pipeline — tailored natively for each feed without diluting your brand.",
+      "We eliminate fragmented agency workflows by connecting Instagram Reels, TikTok, YouTube Shorts, and X into a single cinema pipeline, tailored natively for each feed without diluting your brand.",
     bgClass: "bg-[#FFFFFF]",
     numColorClass: "text-[#141210]",
   },
@@ -47,7 +47,7 @@ const SERVICE_SLIDES: ServiceSlide[] = [
     tag: "LIVE ATTRIBUTION",
     title: "One telemetry hub linking viral reach directly to revenue.",
     description:
-      "Measure cross-channel velocity, 0.2s hook resistance, and direct social commerce conversion in real time — transforming unified social presence into predictable, compounding brand equity.",
+      "Measure cross-channel velocity, 0.2s hook resistance, and direct social commerce conversion in real time, transforming unified social presence into predictable, compounding brand equity.",
     bgClass: "bg-[#FFFFFF]",
     numColorClass: "text-[#EA580C]",
   },

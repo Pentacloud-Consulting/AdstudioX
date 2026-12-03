@@ -192,9 +192,8 @@ export default function FooterSection() {
                   <a
                     href={item.href}
                     onClick={(e) => handleScrollLink(e, item.href)}
-                    className="group/link inline-flex items-center gap-2 text-sm text-stone-700 hover:text-[#EA580C] transition-colors"
+                    className="inline-flex items-center text-sm text-stone-700 hover:text-[#EA580C] hover:translate-x-1 transition-all duration-200"
                   >
-                    <span className="w-0 group-hover/link:w-3 h-[1.5px] bg-[#EA580C] transition-all duration-200 rounded-full" />
                     <span>{item.label}</span>
                   </a>
                 </li>
@@ -213,9 +212,8 @@ export default function FooterSection() {
                   <a
                     href={item.href}
                     onClick={(e) => handleScrollLink(e, item.href)}
-                    className="group/link inline-flex items-center gap-2 text-sm text-stone-700 hover:text-[#EA580C] transition-colors"
+                    className="inline-flex items-center text-sm text-stone-700 hover:text-[#EA580C] hover:translate-x-1 transition-all duration-200"
                   >
-                    <span className="w-0 group-hover/link:w-3 h-[1.5px] bg-[#EA580C] transition-all duration-200 rounded-full" />
                     <span>{item.label}</span>
                   </a>
                 </li>
@@ -256,7 +254,7 @@ export default function FooterSection() {
                 >
                   <span className="text-stone-700 font-medium">{zone.city}</span>
                   <span className="text-xs font-semibold tabular-nums text-stone-500">
-                    {studioTimes[zone.code] || "--:--"}
+                    {studioTimes[zone.code] || "00:00"}
                   </span>
                 </div>
               ))}

@@ -352,7 +352,7 @@ export default function SocialMediaConnect() {
               </h3>
 
               <p className="text-xs sm:text-sm text-stone-500 font-normal leading-relaxed max-w-xs mx-auto mb-6">
-                Move across every feed seamlessly — Instagram, Facebook, WhatsApp, YouTube, TikTok & LinkedIn unified in one place.
+                Move across every feed seamlessly across Instagram, Facebook, WhatsApp, YouTube, TikTok &amp; LinkedIn unified in one place.
               </p>
 
               <ShimmerButton
