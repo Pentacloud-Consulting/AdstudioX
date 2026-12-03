@@ -202,7 +202,7 @@ export default function ServicesStackSection() {
                     {/* Editorial Service Content */}
                     <div className="max-w-lg xl:max-w-xl pb-2 pr-2 lg:pr-6">
                       <span className="block text-xs font-sans font-semibold tracking-[0.14em] uppercase text-[#EA580C] mb-3">
-                        0{slide.num} // {slide.tag}
+                        0{slide.num} {"//"} {slide.tag}
                       </span>
                       <h3 className="font-sans text-2xl lg:text-4xl font-semibold tracking-[-0.03em] text-[#141210] leading-[1.15] mb-3">
                         {slide.title}
