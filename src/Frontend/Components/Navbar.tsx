@@ -43,11 +43,10 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     description: "Brand showcase, editorial cinema reels, and studio philosophy.",
     image:
       "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&q=80&w=600",
-    href: "#top",
+    href: "/#top",
     options: [
-      { label: "Hero Stage", subtitle: "Studio intro & media collage", href: "#top" },
-      { label: "Social Dominance", subtitle: "3D cinema reel showcase", href: "#showcase" },
-      { label: "Channel Connect", subtitle: "Unified social platform hub", href: "#connect" },
+      { label: "About Us", subtitle: "3D cinema reel showcase", href: "/#showcase" },
+      { label: "Social Connect", subtitle: "Unified social platform hub", href: "/#connect" },
     ],
   },
   {
@@ -56,12 +55,9 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     description: "Short-form production, creator campaigns, and growth systems.",
     image:
       "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=600",
-    href: "#services",
+    href: "/#services",
     options: [
-      { label: "Short-Form Cinema", subtitle: "4K HDR vertical & runway films", href: "#services" },
-      { label: "Creator Campaigns", subtitle: "High-retention viral direction", href: "#services" },
-      { label: "Acoustics & Post", subtitle: "Sound design & editorial grade", href: "#services" },
-      { label: "Growth Telemetry", subtitle: "FYP velocity & direct GMV", href: "#services" },
+      { label: "Our Services", subtitle: "Short-form production & growth", href: "/#services" },
     ],
   },
   {
@@ -70,10 +66,9 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     description: "Creative dispatches, algorithm notes, and campaign studies.",
     image:
       "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&q=80&w=600",
-    href: "#testimonials",
+    href: "/#testimonials",
     options: [
-      { label: "Client Voices", subtitle: "Brands & creator reviews", href: "#testimonials" },
-      { label: "Channel Ecosystem", subtitle: "Platform sync overview", href: "#connect" },
+      { label: "Blog", subtitle: "Brands & creator reviews", href: "/#testimonials" },
     ],
   },
   {
@@ -82,10 +77,12 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     description: "Commission new work, studio partnerships, and global inquiries.",
     image:
       "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=600",
-    href: "#contact",
+    href: "/contact",
     options: [
-      { label: "Commission Work", subtitle: "Start a campaign brief", href: "#contact" },
-      { label: "Get Started", subtitle: "Connect with our studio", href: "#cta" },
+      { label: "Contact", subtitle: "Start a campaign brief", href: "/contact" },
+      { label: "Privacy Policy", subtitle: "Data collection & privacy standards", href: "/privacy" },
+      { label: "Terms of Service", subtitle: "Studio terms & engagement rules", href: "/terms" },
+      { label: "Data Deletion", subtitle: "Remove connected account data", href: "/data-deletion" },
     ],
   },
 ];
@@ -124,15 +121,18 @@ const Navbar: React.FC<SwissGridProps> = ({
   ) => {
     setIsOpen(false);
 
-    if (href.startsWith("#")) {
-      e.preventDefault();
-      if (href === "#top") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-        return;
-      }
-      const target = document.querySelector(href);
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (href === "/" || href.startsWith("#") || href.startsWith("/#")) {
+      const hash = href.includes("#") ? href.slice(href.indexOf("#")) : "#top";
+      if (window.location.pathname === "/") {
+        e.preventDefault();
+        if (hash === "#top") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        const target = document.querySelector(hash);
+        if (target) {
+          target.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       }
     }
   };
@@ -265,16 +265,16 @@ const Navbar: React.FC<SwissGridProps> = ({
                     </div>
 
                     <div className="relative mt-6">
-                      <a
-                        href={item.href || "#"}
-                        onClick={(e) => handleNavClick(e, item.href || "#")}
+                      <Link
+                        href={item.href || "/"}
+                        onClick={(e) => handleNavClick(e, item.href || "/")}
                         className="inline-flex items-start justify-between w-full group/title"
                       >
                         <h2 className="text-3xl sm:text-4xl font-sans font-semibold tracking-[-0.03em] mb-2.5 transition-colors duration-300 text-[#141210] group-hover:text-white">
                           {item.title}
                         </h2>
                         <ArrowUpRight className="w-7 h-7 opacity-0 group-hover:opacity-100 transition-all duration-300 transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 text-orange-400 shrink-0 mt-1" />
-                      </a>
+                      </Link>
 
                       <p className="text-[13px] max-w-[250px] leading-relaxed font-normal text-stone-500 group-hover:text-stone-300 transition-colors duration-300">
                         {item.description}
@@ -291,7 +291,7 @@ const Navbar: React.FC<SwissGridProps> = ({
                             key={opt.label}
                             className="border-b border-stone-100/90 group-hover:border-white/[0.08] last:border-b-0 transition-colors duration-300"
                           >
-                            <a
+                            <Link
                               href={opt.href}
                               onClick={(e) => handleNavClick(e, opt.href)}
                               className="group/opt flex items-center justify-between py-2.5 text-[13px] font-sans tracking-wide text-[#141210]/85 group-hover:text-white/90 hover:!text-orange-400 transition-colors duration-200"
@@ -308,7 +308,7 @@ const Navbar: React.FC<SwissGridProps> = ({
                                 </span>
                                 <ArrowUpRight className="w-3.5 h-3.5 text-stone-300 group-hover:text-white/40 group-hover/opt:text-orange-400 group-hover/opt:translate-x-0.5 group-hover/opt:-translate-y-0.5 transition-all duration-200" />
                               </span>
-                            </a>
+                            </Link>
                           </li>
                         ))}
                       </ul>

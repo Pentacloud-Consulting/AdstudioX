@@ -85,3 +85,25 @@ body {
   margin: 0;
   min-height: 100vh;
 }
+
+/* ShimmerButton shared keyframes (kept global to avoid per-instance inline style tags) */
+@property --border-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes border-orbit {
+  to {
+    --border-angle: 360deg;
+  }
+}
+
+@keyframes sheen-glide {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+  }
+  45%, 100% {
+    transform: translateX(240%) skewX(-20deg);
+  }
+}

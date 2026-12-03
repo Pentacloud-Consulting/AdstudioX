@@ -94,8 +94,8 @@ export default function SocialMediaConnect() {
       gsap.from(".connect-reveal", {
         scrollTrigger: {
           trigger: el,
-          start: "top 80%",
-          toggleActions: "play none none reverse",
+          start: "top 85%",
+          toggleActions: "play none none none",
         },
         y: 28,
         opacity: 0,
@@ -105,20 +105,21 @@ export default function SocialMediaConnect() {
         clearProps: "transform,opacity",
       });
 
+      // Animate inner .connect-node wrappers (outer anchors handle -50%/-50% wire centering so GSAP never conflicts with Tailwind v4 translate)
       gsap.from(".connect-node", {
         scrollTrigger: {
           trigger: el,
-          start: "top 75%",
-          toggleActions: "play none none reverse",
+          start: "top 82%",
+          toggleActions: "play none none none",
         },
-        y: 22,
-        scale: 0.85,
+        y: 20,
+        scale: 0.88,
         opacity: 0,
         stagger: {
-          amount: 0.35,
+          amount: 0.3,
           from: "center",
         },
-        duration: 0.75,
+        duration: 0.7,
         ease: "back.out(1.4)",
         clearProps: "transform,opacity",
       });
@@ -162,7 +163,7 @@ export default function SocialMediaConnect() {
         {/* ============================================================
             STEPPED PLATFORM ARCH + INTERACTIVE SOCIAL GRID BOX
            ============================================================ */}
-        <div className="connect-reveal relative w-full max-w-[780px] mt-2 sm:mt-3 pb-4">
+        <div className="connect-reveal relative w-full max-w-[780px] mt-3 sm:mt-4 pb-4">
           {/* Desktop Stepped SVG Border & Circuit Connections (replaces top card border so lines flow seamlessly through every card) */}
           <div className="hidden sm:block relative w-full h-[100px] pointer-events-none select-none">
             <svg
@@ -206,48 +207,71 @@ export default function SocialMediaConnect() {
               <circle cx="604" cy="58" r="2.8" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
             </svg>
 
-            {/* 5 Stepped Platform Cards Centered Exactly On Their Wire Levels */}
+            {/* 5 Stepped Platform Cards Centered On Their Wire Levels
+                Outer div: exact -50%/-50% wire centering (untouched by GSAP)
+                Middle .connect-node div: GSAP entrance animation only (no CSS transition)
+                Inner div: CSS hover lift & border transition */}
             {/* 1. Facebook (y=72) */}
             <div
               style={{ left: "16.4%", top: "72px" }}
-              className="connect-node pointer-events-auto group absolute -translate-x-1/2 -translate-y-1/2 z-20 w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-[54%] transition-all duration-300 flex items-center justify-center"
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
-              <FacebookIcon className="w-5 h-5 text-[#1877F2] group-hover:scale-110 transition-transform" />
+              <div className="connect-node">
+                <div className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
+                  <FacebookIcon className="w-5 h-5 text-[#1877F2] group-hover:scale-110 transition-transform" />
+                </div>
+              </div>
             </div>
 
             {/* 2. Instagram (y=44) */}
             <div
               style={{ left: "31.8%", top: "44px" }}
-              className="connect-node pointer-events-auto group absolute -translate-x-1/2 -translate-y-1/2 z-20 w-16 h-16 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-[54%] transition-all duration-300 flex items-center justify-center"
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
-              <InstagramIcon className="w-6 h-6 text-[#E4405F] group-hover:scale-110 transition-transform" />
+              <div className="connect-node">
+                <div className="group w-16 h-16 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
+                  <InstagramIcon className="w-6 h-6 text-[#E4405F] group-hover:scale-110 transition-transform" />
+                </div>
+              </div>
             </div>
 
             {/* 3. Center Core Hub: adstudioX (y=20) */}
             <div
               style={{ left: "50%", top: "20px" }}
-              className="connect-node pointer-events-auto group absolute -translate-x-1/2 -translate-y-1/2 z-20 w-20 h-20 rounded-[22px] bg-white border border-orange-300/90 shadow-[0_18px_42px_-10px_rgba(234,88,12,0.22)] hover:scale-105 transition-all duration-300 flex items-center justify-center"
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
-              <span className="absolute inset-1.5 rounded-2xl bg-gradient-to-br from-orange-50 to-white pointer-events-none" />
-              <span className="relative z-10 text-3xl font-extrabold tracking-tight text-[#EA580C]">
-                X
-              </span>
+              <div className="connect-node">
+                <div className="group relative w-20 h-20 rounded-[22px] bg-white border border-orange-300/90 shadow-[0_18px_42px_-10px_rgba(234,88,12,0.22)] hover:scale-105 transition-all duration-300 flex items-center justify-center">
+                  <span className="absolute inset-1.5 rounded-2xl bg-gradient-to-br from-orange-50 to-white pointer-events-none" />
+                  <span className="relative z-10 text-3xl font-extrabold tracking-tight text-[#EA580C]">
+                    X
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* 4. WhatsApp (y=44) */}
             <div
               style={{ left: "68.2%", top: "44px" }}
-              className="connect-node pointer-events-auto group absolute -translate-x-1/2 -translate-y-1/2 z-20 w-16 h-16 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-[54%] transition-all duration-300 flex items-center justify-center"
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
-              <WhatsAppIcon className="w-6 h-6 text-[#25D366] group-hover:scale-110 transition-transform" />
+              <div className="connect-node">
+                <div className="group w-16 h-16 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
+                  <WhatsAppIcon className="w-6 h-6 text-[#25D366] group-hover:scale-110 transition-transform" />
+                </div>
+              </div>
             </div>
 
             {/* 5. YouTube (y=72) */}
             <div
               style={{ left: "83.6%", top: "72px" }}
-              className="connect-node pointer-events-auto group absolute -translate-x-1/2 -translate-y-1/2 z-20 w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-[54%] transition-all duration-300 flex items-center justify-center"
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
-              <YouTubeIcon className="w-5 h-5 text-[#FF0000] group-hover:scale-110 transition-transform" />
+              <div className="connect-node">
+                <div className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
+                  <YouTubeIcon className="w-5 h-5 text-[#FF0000] group-hover:scale-110 transition-transform" />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -283,9 +307,9 @@ export default function SocialMediaConnect() {
               className="absolute inset-2 rounded-[22px] overflow-hidden grid grid-cols-7 sm:grid-cols-11 gap-2 p-2 pointer-events-none"
               style={{
                 maskImage:
-                  "radial-gradient(ellipse at center, black 45%, transparent 95%)",
+                  "radial-gradient(ellipse at center, black 65%, rgba(0, 0, 0, 0.35) 92%, transparent 100%)",
                 WebkitMaskImage:
-                  "radial-gradient(ellipse at center, black 45%, transparent 95%)",
+                  "radial-gradient(ellipse at center, black 65%, rgba(0, 0, 0, 0.35) 92%, transparent 100%)",
               }}
             >
               {Array.from({ length: TOTAL_CELLS }).map((_, idx) => {
@@ -303,7 +327,7 @@ export default function SocialMediaConnect() {
                   const dx = mousePos.x - cellX;
                   const dy = mousePos.y - cellY;
                   const dist = Math.hypot(dx, dy);
-                  const radius = 135;
+                  const radius = 155;
                   proximity = Math.max(0, 1 - dist / radius);
                 }
 
@@ -315,20 +339,20 @@ export default function SocialMediaConnect() {
                     className="aspect-square rounded-xl border flex items-center justify-center transition-all duration-300 ease-out"
                     style={{
                       backgroundColor: isLit
-                        ? `rgba(255, 247, 237, ${0.45 + proximity * 0.55})`
-                        : "rgba(250, 248, 245, 0.55)",
+                        ? `rgba(255, 237, 213, ${0.65 + proximity * 0.35})`
+                        : "rgba(255, 247, 237, 0.65)",
                       borderColor: isLit
-                        ? `rgba(234, 88, 12, ${0.15 + proximity * 0.45})`
-                        : "rgba(231, 229, 228, 0.45)",
+                        ? `rgba(234, 88, 12, ${0.32 + proximity * 0.55})`
+                        : "rgba(251, 146, 60, 0.24)",
                       transform: isLit ? `scale(${1 + proximity * 0.06})` : "scale(1)",
                     }}
                   >
                     <span
                       className="transition-all duration-300 ease-out"
                       style={{
-                        opacity: isLit ? 0.25 + proximity * 0.75 : 0.05,
-                        color: isLit ? "#EA580C" : "#A8A29E",
-                        transform: isLit ? `scale(${0.85 + proximity * 0.25})` : "scale(0.8)",
+                        opacity: isLit ? 0.45 + proximity * 0.55 : 0.22,
+                        color: "#EA580C",
+                        transform: isLit ? `scale(${0.9 + proximity * 0.2})` : "scale(0.85)",
                       }}
                     >
                       <IconComp className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
@@ -341,7 +365,7 @@ export default function SocialMediaConnect() {
             {/* Clean Soft White Center Halo so Copy & CTA Stay Razor-Sharp */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 rounded-[28px] bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.96)_24%,rgba(255,255,255,0.7)_52%,rgba(255,255,255,0)_80%)]"
+              className="pointer-events-none absolute inset-0 rounded-[28px] bg-[radial-gradient(ellipse_at_center,rgba(255,255,255,0.95)_20%,rgba(255,255,255,0.65)_45%,rgba(255,255,255,0)_72%)]"
             />
 
             {/* Centered Card Typography & Action */}

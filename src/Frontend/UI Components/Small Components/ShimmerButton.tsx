@@ -7,12 +7,14 @@ interface ShimmerButtonProps {
   children?: React.ReactNode;
   className?: string;
   onClick?: () => void;
+  type?: 'button' | 'submit' | 'reset';
 }
 
 export default function ShimmerButton({
   children = 'Start a Campaign',
   className = '',
   onClick,
+  type = 'button',
 }: ShimmerButtonProps) {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const [coords, setCoords] = useState({ x: 50, y: 50 });
@@ -28,32 +30,9 @@ export default function ShimmerButton({
 
   return (
     <div className={`inline-flex items-center justify-center font-sans ${className}`}>
-      <style>{`
-        @property --border-angle {
-          syntax: '<angle>';
-          initial-value: 0deg;
-          inherits: false;
-        }
-
-        @keyframes border-orbit {
-          to {
-            --border-angle: 360deg;
-          }
-        }
-
-        @keyframes sheen-glide {
-          0% {
-            transform: translateX(-140%) skewX(-20deg);
-          }
-          45%, 100% {
-            transform: translateX(240%) skewX(-20deg);
-          }
-        }
-      `}</style>
-
       <button
         ref={buttonRef}
-        type="button"
+        type={type}
         onClick={onClick}
         onMouseMove={handleMouseMove}
         onMouseEnter={() => setIsHovered(true)}

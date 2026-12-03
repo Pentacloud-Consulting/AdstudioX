@@ -3,8 +3,9 @@ import { plusJakartaSans } from "@/Frontend/Components/Font Style";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "adstudioX | Digital Atelier & Cinema",
-  description: "A premium creative studio for digital design, motion, and art direction.",
+  title: "adstudioX | Pentalcloud Consulting",
+  description:
+    "adstudioX by Pentalcloud Consulting, a unified creative studio for short-form social cinema, creator campaigns, and channel orchestration.",
 };
 
 export default function RootLayout({

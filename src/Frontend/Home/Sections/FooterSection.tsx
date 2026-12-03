@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { ArrowUpRight, ArrowUp } from "lucide-react";
 import gsap from "gsap";
@@ -19,17 +21,17 @@ const BRAND_CHARS = [
 ];
 
 const NAV_LINKS = [
-  { label: "Home Stage", href: "#top" },
-  { label: "Social Dominance", href: "#showcase" },
-  { label: "Channel Connect", href: "#connect" },
-  { label: "Our Services", href: "#services" },
+  { label: "About Us", href: "/#showcase" },
+  { label: "Social Connect", href: "/#connect" },
+  { label: "Our Services", href: "/#services" },
+  { label: "Blog", href: "/#testimonials" },
 ];
 
-const CAPABILITY_LINKS = [
-  { label: "Short-Form Cinema", href: "#services" },
-  { label: "Creator Campaigns", href: "#services" },
-  { label: "Unified Channels", href: "#connect" },
-  { label: "Client Voices", href: "#testimonials" },
+const CONTACT_LINKS = [
+  { label: "Contact", href: "/contact" },
+  { label: "Privacy Policy", href: "/privacy" },
+  { label: "Terms of Service", href: "/terms" },
+  { label: "Data Deletion", href: "/data-deletion" },
 ];
 
 const SOCIAL_LINKS = [
@@ -44,6 +46,7 @@ const STUDIO_ZONES = [
 ];
 
 export default function FooterSection() {
+  const router = useRouter();
   const footerRef = useRef<HTMLElement>(null);
   const wordmarkRef = useRef<HTMLDivElement>(null);
   const [studioTimes, setStudioTimes] = useState<Record<string, string>>({});
@@ -112,13 +115,19 @@ export default function FooterSection() {
     e: React.MouseEvent<HTMLAnchorElement>,
     href: string
   ) => {
-    if (href.startsWith("#") && href.length > 1) {
-      e.preventDefault();
-      if (href === "#top") {
-        window.scrollTo({ top: 0, behavior: "smooth" });
+    if (href.startsWith("#") || href.startsWith("/#")) {
+      const hash = href.slice(href.indexOf("#"));
+      if (window.location.pathname === "/") {
+        e.preventDefault();
+        if (hash === "#top") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        document.querySelector(hash)?.scrollIntoView({ behavior: "smooth" });
         return;
       }
-      document.querySelector(href)?.scrollIntoView({ behavior: "smooth" });
+      e.preventDefault();
+      router.push(href.startsWith("/") ? href : `/${href}`);
     }
   };
 
@@ -148,9 +157,8 @@ export default function FooterSection() {
 
           {/* Right: Clean Modern SaaS Direct Inquiry Action Card */}
           <div className="footer-stagger lg:col-span-5 flex lg:justify-end items-center">
-            <a
-              href="#cta"
-              onClick={(e) => handleScrollLink(e, "#cta")}
+            <Link
+              href="/contact"
               aria-label="Start a campaign with adstudioX"
               className="group relative w-full max-w-[320px] rounded-2xl bg-white border border-orange-200/80 p-6 shadow-[0_14px_38px_-14px_rgba(234,88,12,0.12)] hover:border-[#EA580C]/70 hover:shadow-[0_20px_48px_-12px_rgba(234,88,12,0.2)] hover:-translate-y-1 transition-all duration-300 flex items-center justify-between gap-4 cursor-pointer"
             >
@@ -173,12 +181,12 @@ export default function FooterSection() {
                   className="w-4 h-4 text-white absolute -translate-x-9 translate-y-9 transition-transform duration-300 ease-out group-hover:translate-x-0 group-hover:translate-y-0"
                 />
               </span>
-            </a>
+            </Link>
           </div>
         </div>
 
         {/* ============================================================
-            MIDDLE ARCHITECTURE GRID: Links, Capabilities, Socials & Clocks
+            MIDDLE ARCHITECTURE GRID: Links, Contact, Socials & Clocks
            ============================================================ */}
         <div className="footer-stagger grid grid-cols-2 lg:grid-cols-4 gap-8 py-8 border-y border-orange-200/70">
           {/* Navigation */}
@@ -189,33 +197,33 @@ export default function FooterSection() {
             <ul className="space-y-2.5">
               {NAV_LINKS.map((item) => (
                 <li key={item.label}>
-                  <a
+                  <Link
                     href={item.href}
                     onClick={(e) => handleScrollLink(e, item.href)}
                     className="inline-flex items-center text-sm text-stone-700 hover:text-[#EA580C] hover:translate-x-1 transition-all duration-200"
                   >
                     <span>{item.label}</span>
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Capabilities */}
+          {/* Contact & Legal */}
           <div>
             <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#EA580C] mb-4">
-              Capabilities
+              Contact
             </span>
             <ul className="space-y-2.5">
-              {CAPABILITY_LINKS.map((item) => (
+              {CONTACT_LINKS.map((item) => (
                 <li key={item.label}>
-                  <a
+                  <Link
                     href={item.href}
                     onClick={(e) => handleScrollLink(e, item.href)}
                     className="inline-flex items-center text-sm text-stone-700 hover:text-[#EA580C] hover:translate-x-1 transition-all duration-200"
                   >
                     <span>{item.label}</span>
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -266,7 +274,13 @@ export default function FooterSection() {
             UTILITY BAR + MONUMENTAL SCROLL-REVEAL BRAND WORDMARK
            ============================================================ */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-6 pb-2 text-xs text-stone-500">
-          <div>© 2026 adstudioX. All rights reserved.</div>
+          <div>
+            © 2026 Pentalcloud Consulting. All rights reserved.{" "}
+            <span aria-hidden="true" className="text-orange-400 mx-1">
+              ·
+            </span>{" "}
+            AdstudioX.com
+          </div>
 
           <button
             type="button"
