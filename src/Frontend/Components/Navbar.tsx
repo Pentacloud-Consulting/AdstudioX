@@ -41,7 +41,8 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     num: "01",
     title: "Home",
     description: "Brand showcase, editorial cinema reels, and studio philosophy.",
-    image: "/images/Nav/Hero.webp",
+    image:
+      "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&q=80&w=600",
     href: "/#top",
     options: [
       { label: "About Us", subtitle: "3D cinema reel showcase", href: "/#showcase" },
@@ -52,7 +53,8 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     num: "02",
     title: "Services",
     description: "Short-form production, creator campaigns, and growth systems.",
-    image: "/images/Nav/Services.webp",
+    image:
+      "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=600",
     href: "/#services",
     options: [
       { label: "Our Services", subtitle: "Short-form production & growth", href: "/#services" },
@@ -62,7 +64,8 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     num: "03",
     title: "Blogs",
     description: "Creative dispatches, algorithm notes, and campaign studies.",
-    image: "/images/Nav/Blog.webp",
+    image:
+      "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&q=80&w=600",
     href: "/#testimonials",
     options: [
       { label: "Blog", subtitle: "Brands & creator reviews", href: "/#testimonials" },
@@ -72,7 +75,8 @@ const DEFAULT_NAV_ITEMS: SwissGridItem[] = [
     num: "04",
     title: "Contact",
     description: "Commission new work, studio partnerships, and global inquiries.",
-    image: "/images/Nav/Contact.webp",
+    image:
+      "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=600",
     href: "/contact",
     options: [
       { label: "Contact", subtitle: "Start a campaign brief", href: "/contact" },

@@ -11,125 +11,114 @@ interface CollageCard {
   heightClass: string;
 }
 
-const testimonialImg = (file: string) =>
-  `/images/Testimonial/${encodeURIComponent(file)}`;
-
-// 8-column symmetrical inverted-arch collage mapped to Set A–E aspect groups
+// 8-column symmetrical inverted-arch collage matching the editorial layout
 const COLLAGE_COLUMNS: { offsetClass: string; cards: CollageCard[] }[] = [
   {
-    // Col 1: Outer Upper (Set D) + Outer Lower (Set E)
     offsetClass: "mt-10 sm:mt-14",
     cards: [
       {
-        src: testimonialImg("Set D - 1.webp"),
-        alt: "Studio creative campaign frame",
+        src: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=500&q=80",
+        alt: "Cinema lens shoot",
         heightClass: "h-28 sm:h-36",
       },
       {
-        src: testimonialImg("Set E - 1.webp"),
-        alt: "Editorial vertical brand look",
+        src: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=500&q=80",
+        alt: "Editorial fashion reel",
         heightClass: "h-36 sm:h-44",
       },
     ],
   },
   {
-    // Col 2: Mini Trio Stacked Tiles (Set C 1–3)
     offsetClass: "mt-3 sm:mt-5",
     cards: [
       {
-        src: testimonialImg("Set C - 1.webp"),
+        src: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=500&q=80",
         alt: "Studio camera rig",
         heightClass: "h-24 sm:h-28",
       },
       {
-        src: testimonialImg("Set C - 2.webp"),
-        alt: "Creator studio behind the scenes",
+        src: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=500&q=80",
+        alt: "Creator portrait",
         heightClass: "h-24 sm:h-28",
       },
       {
-        src: testimonialImg("Set C - 3.webp"),
-        alt: "Film production set",
+        src: "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=500&q=80",
+        alt: "Film production slate",
         heightClass: "h-24 sm:h-28",
       },
     ],
   },
   {
-    // Col 3: Inner Tall (Set B 1)
     offsetClass: "mt-6 sm:mt-9",
     cards: [
       {
-        src: testimonialImg("Set B - 1.webp"),
+        src: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=500&q=80",
         alt: "Vertical campaign shoot",
         heightClass: "h-48 sm:h-60",
       },
     ],
   },
   {
-    // Col 4: Center Hero (Set A 1)
     offsetClass: "mt-0",
     cards: [
       {
-        src: testimonialImg("Set A - 1.webp"),
+        src: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=500&q=80",
         alt: "Studio talent direction",
         heightClass: "h-44 sm:h-52",
       },
     ],
   },
   {
-    // Col 5: Center Hero (Set A 2)
     offsetClass: "mt-0",
     cards: [
       {
-        src: testimonialImg("Set A - 2.webp"),
-        alt: "Editorial showcase frame",
+        src: "https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=500&q=80",
+        alt: "Runway motion look",
         heightClass: "h-44 sm:h-52",
       },
     ],
   },
   {
-    // Col 6: Inner Tall (Set B 2)
     offsetClass: "mt-6 sm:mt-9",
     cards: [
       {
-        src: testimonialImg("Set B - 2.webp"),
-        alt: "Tall vertical social cinema frame",
+        src: "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=500&q=80",
+        alt: "Luxury atelier styling",
         heightClass: "h-48 sm:h-60",
       },
     ],
   },
   {
-    // Col 7: Mini Trio Stacked Tiles (Set C 4–6)
     offsetClass: "mt-3 sm:mt-5",
     cards: [
       {
-        src: testimonialImg("Set C - 4.webp"),
+        src: "https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&w=500&q=80",
         alt: "Post-production color suite",
         heightClass: "h-24 sm:h-28",
       },
       {
-        src: testimonialImg("Set C - 5.webp"),
-        alt: "Creative atelier workflow",
+        src: "https://images.unsplash.com/photo-1488161628813-04466f872be2?auto=format&fit=crop&w=500&q=80",
+        alt: "Editorial lookbook",
         heightClass: "h-24 sm:h-28",
       },
       {
-        src: testimonialImg("Set C - 6.webp"),
+        src: "https://images.unsplash.com/photo-1598899134739-24c46f58b8c0?auto=format&fit=crop&w=500&q=80",
         alt: "Broadcast lighting set",
         heightClass: "h-24 sm:h-28",
       },
     ],
   },
   {
-    // Col 8: Outer Upper (Set D) + Outer Lower (Set E)
     offsetClass: "mt-10 sm:mt-14",
     cards: [
       {
-        src: testimonialImg("Set D - 2.webp"),
+        src: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=500&q=80",
         alt: "Brand leadership creative",
         heightClass: "h-28 sm:h-36",
       },
       {
-        src: testimonialImg("Set E - 2.webp"),
-        alt: "Vertical cinema editorial",
+        src: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=500&q=80",
+        alt: "Location cinema scout",
         heightClass: "h-36 sm:h-44",
       },
     ],

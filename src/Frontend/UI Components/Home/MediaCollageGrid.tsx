@@ -4,35 +4,32 @@ import React from "react";
 import Image from "next/image";
 import { motion } from "motion/react";
 
-const heroImg = (file: string) =>
-  `/images/Hero%20Images/${encodeURIComponent(file)}`;
-
-// Custom adstudioX Hero Collage visuals mapped to their exact aspect ratios
+// Curated high-res editorial, cinema, and fashion visuals
 const col1Images = [
-  { id: "c1-1", src: heroImg("hero 1 .webp"), aspect: "aspect-[3/4]" },
-  { id: "c1-2", src: heroImg("hero 11.webp"), aspect: "aspect-[4/3]" },
-  { id: "c1-3", src: heroImg("hero 2.webp"), aspect: "aspect-[3/4]" },
-  { id: "c1-4", src: heroImg("hero 10.webp"), aspect: "aspect-[4/5]" },
-  { id: "c1-5", src: heroImg("hero 15.webp"), aspect: "aspect-[16/10]" },
-  { id: "c1-6", src: heroImg("hero 3.webp"), aspect: "aspect-[3/4]" },
+  { id: "c1-1", src: "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
+  { id: "c1-2", src: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[4/3]" },
+  { id: "c1-3", src: "https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
+  { id: "c1-4", src: "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[4/5]" },
+  { id: "c1-5", src: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[16/10]" },
+  { id: "c1-6", src: "https://images.unsplash.com/photo-1488161628813-04466f872be2?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
 ];
 
 const col2Images = [
-  { id: "c2-1", src: heroImg("hero 16.webp"), aspect: "aspect-[16/10]" },
-  { id: "c2-2", src: heroImg("hero 4.webp"), aspect: "aspect-[3/4]" },
-  { id: "c2-3", src: heroImg("hero 18.webp"), aspect: "aspect-[16/9]" },
-  { id: "c2-4", src: heroImg("hero 5.webp"), aspect: "aspect-[3/4]" },
-  { id: "c2-5", src: heroImg("hero 12.webp"), aspect: "aspect-[4/3]" },
-  { id: "c2-6", src: heroImg("hero 6.webp"), aspect: "aspect-[3/4]" },
+  { id: "c2-1", src: "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[16/10]" },
+  { id: "c2-2", src: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
+  { id: "c2-3", src: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[16/9]" },
+  { id: "c2-4", src: "https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
+  { id: "c2-5", src: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[4/3]" },
+  { id: "c2-6", src: "https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
 ];
 
 const col3Images = [
-  { id: "c3-1", src: heroImg("hero 7.webp"), aspect: "aspect-[3/4]" },
-  { id: "c3-2", src: heroImg("hero 13.webp"), aspect: "aspect-[4/3]" },
-  { id: "c3-3", src: heroImg("hero 17.webp"), aspect: "aspect-[16/10]" },
-  { id: "c3-4", src: heroImg("hero 8.webp"), aspect: "aspect-[3/4]" },
-  { id: "c3-5", src: heroImg("hero 14.webp"), aspect: "aspect-[4/3]" },
-  { id: "c3-6", src: heroImg("hero 9.webp"), aspect: "aspect-[3/4]" },
+  { id: "c3-1", src: "https://images.unsplash.com/photo-1469854523086-cc02fe5d8800?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
+  { id: "c3-2", src: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[4/3]" },
+  { id: "c3-3", src: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[16/10]" },
+  { id: "c3-4", src: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
+  { id: "c3-5", src: "https://images.unsplash.com/photo-1481349518771-20055b2a7b24?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[4/3]" },
+  { id: "c3-6", src: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=800&q=80", aspect: "aspect-[3/4]" },
 ];
 
 interface MediaCollageGridProps {
