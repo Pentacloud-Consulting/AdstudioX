@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
@@ -35,41 +35,19 @@ const CONTACT_LINKS = [
 ];
 
 const SOCIAL_LINKS = [
-  { label: "Instagram", handle: "@adstudiox", href: "#" },
-  { label: "LinkedIn", handle: "adstudioX", href: "#" },
-];
-
-const STUDIO_ZONES = [
-  { city: "India", code: "IND", tz: "Asia/Kolkata" },
-  { city: "UAE Dubai", code: "DXB", tz: "Asia/Dubai" },
-  { city: "Qatar", code: "QAT", tz: "Asia/Qatar" },
+  {
+    label: "Instagram",
+    handle: "@adstudioxofficial",
+    href: "https://www.instagram.com/adstudioxofficial/",
+    external: true,
+  },
+  { label: "LinkedIn", handle: "adstudioX", href: "#", external: false },
 ];
 
 export default function FooterSection() {
   const router = useRouter();
   const footerRef = useRef<HTMLElement>(null);
   const wordmarkRef = useRef<HTMLDivElement>(null);
-  const [studioTimes, setStudioTimes] = useState<Record<string, string>>({});
-
-  // Live ticking studio clocks (client-only to stay SSR hydration safe)
-  useEffect(() => {
-    const updateTimes = () => {
-      const next: Record<string, string> = {};
-      STUDIO_ZONES.forEach((zone) => {
-        next[zone.code] = new Intl.DateTimeFormat("en-GB", {
-          timeZone: zone.tz,
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }).format(new Date());
-      });
-      setStudioTimes(next);
-    };
-
-    updateTimes();
-    const timer = setInterval(updateTimes, 30000);
-    return () => clearInterval(timer);
-  }, []);
 
   // GSAP ScrollTrigger staggered wordmark rise + grid reveal
   useEffect(() => {
@@ -186,9 +164,9 @@ export default function FooterSection() {
         </div>
 
         {/* ============================================================
-            MIDDLE ARCHITECTURE GRID: Links, Contact, Socials & Clocks
+            MIDDLE ARCHITECTURE GRID: Navigation, Contact & Social Channels
            ============================================================ */}
-        <div className="footer-stagger grid grid-cols-2 lg:grid-cols-4 gap-8 py-8 border-y border-orange-200/70">
+        <div className="footer-stagger grid grid-cols-2 sm:grid-cols-3 gap-8 py-8 border-y border-orange-200/70">
           {/* Navigation */}
           <div>
             <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#EA580C] mb-4">
@@ -230,7 +208,7 @@ export default function FooterSection() {
           </div>
 
           {/* Social Platforms */}
-          <div>
+          <div className="col-span-2 sm:col-span-1">
             <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#EA580C] mb-4">
               Channels
             </span>
@@ -239,6 +217,8 @@ export default function FooterSection() {
                 <li key={item.label}>
                   <a
                     href={item.href}
+                    target={item.external ? "_blank" : undefined}
+                    rel={item.external ? "noopener noreferrer" : undefined}
                     className="group/social flex items-center justify-between max-w-[190px] text-sm text-stone-700 hover:text-[#EA580C] transition-colors"
                   >
                     <span>{item.label}</span>
@@ -247,26 +227,6 @@ export default function FooterSection() {
                 </li>
               ))}
             </ul>
-          </div>
-
-          {/* Live Global Hub Clocks */}
-          <div>
-            <span className="block text-[11px] font-semibold tracking-[0.16em] uppercase text-[#EA580C] mb-4">
-              Global Hubs
-            </span>
-            <div className="space-y-2.5">
-              {STUDIO_ZONES.map((zone) => (
-                <div
-                  key={zone.code}
-                  className="flex items-center justify-between max-w-[200px] text-sm border-b border-orange-100/70 pb-1.5 last:border-b-0"
-                >
-                  <span className="text-stone-700 font-medium">{zone.city}</span>
-                  <span className="text-xs font-semibold tabular-nums text-stone-500">
-                    {studioTimes[zone.code] || "00:00"}
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
 
@@ -279,7 +239,7 @@ export default function FooterSection() {
             <span aria-hidden="true" className="text-orange-400 mx-1">
               ·
             </span>{" "}
-            AdstudioX.com
+            adstudioX.com
           </div>
 
           <button

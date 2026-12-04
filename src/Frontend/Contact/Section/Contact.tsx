@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown } from "lucide-react";
 import Navbar from "@/Frontend/Components/Navbar";
-import FooterSection from "@/Frontend/Home/Sections/FooterSection";
+import FooterSection from "@/Frontend/Components/FooterSection";
 import ShimmerButton from "@/Frontend/UI Components/Small Components/ShimmerButton";
 
 const HEADLINE_TEXT = "Contact Us";

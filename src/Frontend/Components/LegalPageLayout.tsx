@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowUpRight, Mail, ShieldCheck } from "lucide-react";
 import Navbar from "@/Frontend/Components/Navbar";
-import FooterSection from "@/Frontend/Home/Sections/FooterSection";
+import FooterSection from "@/Frontend/Components/FooterSection";
 
 export interface LegalBulletItem {
   label?: string;

@@ -391,11 +391,18 @@ export default function SocialMediaConnect() {
               </ShimmerButton>
             </div>
 
-            {/* Bottom Straddling Orange "CONNECTED" Status Pill */}
-            <div className="absolute -bottom-3.5 left-1/2 -translate-x-1/2 z-20">
-              <span className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-full bg-[#EA580C] text-white text-[10px] font-semibold tracking-[0.2em] uppercase shadow-[0_8px_22px_rgba(234,88,12,0.35)]">
-                <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                Connected
+            {/* Bottom Straddling Specular "CONNECTED" Status Pill */}
+            <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 z-20">
+              <span className="relative inline-flex items-center gap-2.5 px-5 py-1.5 rounded-full bg-gradient-to-b from-[#F97316] to-[#EA580C] text-white text-[10px] font-semibold tracking-[0.22em] uppercase border border-orange-300/60 ring-4 ring-white shadow-[0_12px_28px_-6px_rgba(234,88,12,0.45),inset_0_1px_0_rgba(255,255,255,0.38)] overflow-hidden">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent"
+                />
+                <span className="relative flex h-2 w-2">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-white shadow-[0_0_6px_rgba(255,255,255,0.95)]" />
+                </span>
+                <span>Connected</span>
               </span>
             </div>
           </div>

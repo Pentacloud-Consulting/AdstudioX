@@ -9,7 +9,7 @@ import SocialMediaConnect from "@/Frontend/Home/Sections/SocialMediaConnect";
 // import ServicesStackSection from "@/Frontend/Home/Sections/ServicesStackSection";
 import TestimonialsSection from "@/Frontend/Home/Sections/TestimonialsSection";
 import CtaSection from "@/Frontend/Home/Sections/CtaSection";
-import FooterSection from "@/Frontend/Home/Sections/FooterSection";
+import FooterSection from "@/Frontend/Components/FooterSection";
 import ShimmerButton from "@/Frontend/UI Components/Small Components/ShimmerButton";
 import SmoothScroll from "@/Frontend/Components/SmoothScroll";
 import FontStyle from "@/Frontend/Components/Font Style";
