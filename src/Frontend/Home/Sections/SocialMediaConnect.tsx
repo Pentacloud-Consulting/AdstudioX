@@ -381,9 +381,10 @@ export default function SocialMediaConnect() {
 
               <ShimmerButton
                 onClick={() =>
-                  document
-                    .querySelector("#services")
-                    ?.scrollIntoView({ behavior: "smooth" })
+                  (
+                    document.querySelector("#services") ??
+                    document.querySelector("#testimonials")
+                  )?.scrollIntoView({ behavior: "smooth" })
                 }
               >
                 Explore Integrations

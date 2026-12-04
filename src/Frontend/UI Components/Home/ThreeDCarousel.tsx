@@ -9,14 +9,17 @@ const FALLBACK =
   'fill="%23fff7ed"/><text x="50%" y="50%" dominant-baseline="middle"' +
   ' text-anchor="middle" fill="%23ea580c" font-size="16">Social Media Reel</text></svg>';
 
-/* Curated Social Media / Creator / Reel Visuals */
+const aboutImg = (file: string) =>
+  `/images/About%20Us/${encodeURIComponent(file)}`;
+
+/* Custom About Us / Social Dominance 3D Carousel Visuals */
 const SOCIAL_MEDIA_IMAGES = [
-  'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&q=80&w=800',
-  'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&q=80&w=800',
+  aboutImg('About us 1.webp'),
+  aboutImg('About us 2.webp'),
+  aboutImg('About us 3.webp'),
+  aboutImg('About us 4.webp'),
+  aboutImg('About us 5.webp'),
+  aboutImg('About us 6.webp'),
 ];
 
 /* 2️⃣ Config */

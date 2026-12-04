@@ -6,7 +6,7 @@ import AdstudioXText from "@/Frontend/UI Components/Home/AdstudioXText";
 import MediaCollageGrid from "@/Frontend/UI Components/Home/MediaCollageGrid";
 import ThreeDCarousel from "@/Frontend/UI Components/Home/ThreeDCarousel";
 import SocialMediaConnect from "@/Frontend/Home/Sections/SocialMediaConnect";
-import ServicesStackSection from "@/Frontend/Home/Sections/ServicesStackSection";
+// import ServicesStackSection from "@/Frontend/Home/Sections/ServicesStackSection";
 import TestimonialsSection from "@/Frontend/Home/Sections/TestimonialsSection";
 import CtaSection from "@/Frontend/Home/Sections/CtaSection";
 import FooterSection from "@/Frontend/Home/Sections/FooterSection";
@@ -323,12 +323,9 @@ export default function LandingPage() {
            ============================================================ */}
         <SocialMediaConnect />
 
-        {/* ============================================================
-            OUR SERVICES HORIZONTAL STACKING SECTION:
-            - Pinned 4-slide accordion sliding right-to-left on scroll
-            - Connecting all social media platforms in one studio
-           ============================================================ */}
+        {/* Our Services horizontal stacking section temporarily disconnected
         <ServicesStackSection />
+        */}
 
         {/* Testimonials Arch Mosaic & Client Reviews */}
         <TestimonialsSection />
