@@ -107,3 +107,17 @@ body {
     transform: translateX(240%) skewX(-20deg);
   }
 }
+
+@keyframes trace-pulse-left {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.25;
+  }
+}

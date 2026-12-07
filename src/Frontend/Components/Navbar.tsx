@@ -188,8 +188,20 @@ const Navbar: React.FC<SwissGridProps> = ({
           </span>
         </Link>
 
-        {/* Hamburger Menu Toggle (Opens 4-column Swiss Grid Mega Menu) */}
-        <div className="flex items-center gap-4">
+        {/* Right Actions: Login Button before Hamburger Menu Toggle */}
+        <div className="flex items-center gap-3.5 sm:gap-4">
+          <Link
+            href="/login"
+            onClick={() => setIsOpen(false)}
+            className={`inline-flex items-center justify-center px-4 py-1.5 rounded-full text-xs sm:text-[13px] font-semibold tracking-wide border transition-all duration-300 ${
+              isDark
+                ? "bg-white/95 text-[#141210] border-orange-300/70 hover:bg-[#EA580C] hover:text-white hover:border-[#EA580C]"
+                : "bg-white text-[#141210] border-orange-200/85 hover:border-[#EA580C] hover:text-[#EA580C] hover:bg-[#FFF9F4]"
+            } shadow-[0_4px_14px_rgba(234,88,12,0.08)]`}
+          >
+            Login
+          </Link>
+
           <button
             onClick={() => setIsOpen(!isOpen)}
             className="w-8 h-8 flex flex-col justify-center gap-1.5 group cursor-pointer focus:outline-none p-1 -m-1 rounded-md transition-transform duration-200 active:scale-95"

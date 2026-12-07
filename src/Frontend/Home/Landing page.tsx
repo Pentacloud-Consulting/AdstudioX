@@ -4,10 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import Navbar from "@/Frontend/Components/Navbar";
 import AdstudioXText from "@/Frontend/UI Components/Home/AdstudioXText";
 import MediaCollageGrid from "@/Frontend/UI Components/Home/MediaCollageGrid";
-import ThreeDCarousel from "@/Frontend/UI Components/Home/ThreeDCarousel";
 import SocialMediaConnect from "@/Frontend/Home/Sections/SocialMediaConnect";
 // import ServicesStackSection from "@/Frontend/Home/Sections/ServicesStackSection";
-import TestimonialsSection from "@/Frontend/Home/Sections/TestimonialsSection";
+// import TestimonialsSection from "@/Frontend/Home/Sections/TestimonialsSection";
+import TestimonialTest from "@/Frontend/Home/Sections/testimonialtest";
 import CtaSection from "@/Frontend/Home/Sections/CtaSection";
 import FooterSection from "@/Frontend/Components/FooterSection";
 import ShimmerButton from "@/Frontend/UI Components/Small Components/ShimmerButton";
@@ -163,7 +163,7 @@ export default function LandingPage() {
         }
       );
 
-      // 7. STICK & PAUSE on Image 1 so user can explore 3D carousel
+      // 7. STICK & PAUSE on the centered showcase
       tl.to({}, { duration: 3.5 });
 
       // ScrollTrigger for Light Social Media Connect Section directly after showcase
@@ -200,7 +200,7 @@ export default function LandingPage() {
             - Starts with adstudioX centered on pure crisp white
             - Scrolls & sticks into side-by-side view (adstudioX left, collage right)
             - Warm orange-ivory circle emerges in center, morphs to rectangle, covers screen
-            - Inside showcase screen: Left Social Media Info + Right 3D Carousel
+            - Inside showcase screen: Cleanly Centered Social Media Showcase
            ============================================================ */}
         <section
           id="top"
@@ -254,60 +254,54 @@ export default function LandingPage() {
                   ref={blackContentRef}
                   className="opacity-0 invisible w-screen h-screen shrink-0 flex items-center justify-center z-10 text-[#141210] will-change-transform"
                 >
-                  <div className="w-full h-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 flex flex-col lg:flex-row items-center justify-between gap-8 sm:gap-12 pt-24 sm:pt-28 pb-10 sm:pb-12">
-                  {/* Left Side: Social Media Information */}
-                  <div className="w-full lg:w-1/2 flex flex-col justify-center space-y-6 text-left">
-                    <h2 className="font-sans text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-[-0.03em] text-[#141210] leading-[1.08]">
-                      Engineered for <br className="hidden sm:inline" />
-                      <span className="italic font-bold text-[#EA580C]">Social Dominance.</span>
-                    </h2>
+                  <div className="w-full h-full max-w-4xl mx-auto px-6 sm:px-10 flex flex-col items-center justify-center text-center pt-20 sm:pt-24 pb-10 sm:pb-12">
+                    <div className="w-full flex flex-col items-center justify-center space-y-6 sm:space-y-7">
+                      <h2 className="font-sans text-4xl sm:text-6xl lg:text-[68px] font-semibold tracking-[-0.03em] text-[#141210] leading-[1.06]">
+                        Engineered for <br className="hidden sm:inline" />
+                        <span className="italic font-bold text-[#EA580C]">Social Dominance.</span>
+                      </h2>
 
-                    <p className="text-sm sm:text-base text-stone-600 font-normal leading-relaxed max-w-lg">
-                      We craft high-converting short-form cinema, viral creator campaigns,
-                      and luxury aesthetics for brands looking to lead the cultural zeitgeist on
-                      Instagram, TikTok, and YouTube.
-                    </p>
+                      <p className="text-sm sm:text-base lg:text-lg text-stone-600 font-normal leading-relaxed max-w-xl mx-auto">
+                        We craft high-converting short-form cinema, viral creator campaigns,
+                        and luxury aesthetics for brands looking to lead the cultural zeitgeist on
+                        Instagram, TikTok, and YouTube.
+                      </p>
 
-                    {/* Key Social Media Metrics */}
-                    <div className="grid grid-cols-3 gap-4 pt-4 border-t border-orange-200/80 max-w-lg">
-                      <div>
-                        <span className="block font-sans text-2xl sm:text-3xl font-bold text-[#141210] tracking-tight">
-                          500M+
-                        </span>
-                        <span className="text-[10px] font-mono tracking-wider text-stone-500 uppercase">
-                          Views Generated
-                        </span>
+                      {/* Key Social Media Metrics */}
+                      <div className="w-full max-w-xl grid grid-cols-3 gap-4 sm:gap-8 pt-6 border-t border-orange-200/80">
+                        <div>
+                          <span className="block font-sans text-2xl sm:text-4xl font-bold text-[#141210] tracking-tight">
+                            500M+
+                          </span>
+                          <span className="text-[10px] sm:text-[11px] font-mono tracking-wider text-stone-500 uppercase">
+                            Views Generated
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block font-sans text-2xl sm:text-4xl font-bold text-[#EA580C] tracking-tight">
+                            94.8%
+                          </span>
+                          <span className="text-[10px] sm:text-[11px] font-mono tracking-wider text-stone-500 uppercase">
+                            Retention Rate
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block font-sans text-2xl sm:text-4xl font-bold text-[#141210] tracking-tight">
+                            68+
+                          </span>
+                          <span className="text-[10px] sm:text-[11px] font-mono tracking-wider text-stone-500 uppercase">
+                            Viral Campaigns
+                          </span>
+                        </div>
                       </div>
-                      <div>
-                        <span className="block font-sans text-2xl sm:text-3xl font-bold text-[#EA580C] tracking-tight">
-                          94.8%
-                        </span>
-                        <span className="text-[10px] font-mono tracking-wider text-stone-500 uppercase">
-                          Retention Rate
-                        </span>
-                      </div>
-                      <div>
-                        <span className="block font-sans text-2xl sm:text-3xl font-bold text-[#141210] tracking-tight">
-                          68+
-                        </span>
-                        <span className="text-[10px] font-mono tracking-wider text-stone-500 uppercase">
-                          Viral Campaigns
-                        </span>
+
+                      {/* Integrated Kinetic Light Shimmer Button */}
+                      <div className="pt-2">
+                        <ShimmerButton>
+                          START A CAMPAIGN
+                        </ShimmerButton>
                       </div>
                     </div>
-
-                    {/* Integrated Kinetic Light Shimmer Button */}
-                    <div className="pt-2 w-fit">
-                      <ShimmerButton>
-                        START A CAMPAIGN
-                      </ShimmerButton>
-                    </div>
-                  </div>
-
-                  {/* Right Side: 3D Carousel (auto-spinning & cursor catch) */}
-                  <div className="w-full lg:w-1/2 h-[380px] sm:h-[460px] lg:h-[520px] flex items-center justify-center relative">
-                    <ThreeDCarousel />
-                  </div>
                   </div>
                 </div>
               </div>
@@ -327,8 +321,10 @@ export default function LandingPage() {
         <ServicesStackSection />
         */}
 
-        {/* Testimonials Arch Mosaic & Client Reviews */}
+        {/* Testimonials Arch Mosaic & Client Reviews temporarily disconnected
         <TestimonialsSection />
+        */}
+        <TestimonialTest />
 
         {/* Ready-to-Elevate CTA Banner with Floating Creator Portraits */}
         <CtaSection />
