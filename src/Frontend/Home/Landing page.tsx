@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import Navbar from "@/Frontend/Components/Navbar";
 import AdstudioXText from "@/Frontend/UI Components/Home/AdstudioXText";
+import HeroSocialPlatforms from "@/Frontend/UI Components/Home/HeroSocialPlatforms";
 import MediaCollageGrid from "@/Frontend/UI Components/Home/MediaCollageGrid";
 import SocialMediaConnect from "@/Frontend/Home/Sections/SocialMediaConnect";
 // import ServicesStackSection from "@/Frontend/Home/Sections/ServicesStackSection";
@@ -19,6 +20,7 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 export default function LandingPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const titleWrapperRef = useRef<HTMLDivElement>(null);
+  const heroPlatformsRef = useRef<HTMLDivElement>(null);
   const collageWrapperRef = useRef<HTMLDivElement>(null);
   const morphShapeRef = useRef<HTMLDivElement>(null);
   const blackContentRef = useRef<HTMLDivElement>(null);
@@ -29,15 +31,28 @@ export default function LandingPage() {
 
     const container = containerRef.current;
     const titleWrapper = titleWrapperRef.current;
+    const heroPlatforms = heroPlatformsRef.current;
     const collageWrapper = collageWrapperRef.current;
     const morphShape = morphShapeRef.current;
     const blackContent = blackContentRef.current;
 
-    if (!container || !titleWrapper || !collageWrapper || !morphShape || !blackContent) return;
+    if (!container || !titleWrapper || !heroPlatforms || !collageWrapper || !morphShape || !blackContent) return;
+
+    // Force home refresh & return visits (without a #hash) to start at the top splash screen
+    if (window.location.pathname === "/" && !window.location.hash) {
+      if ("scrollRestoration" in window.history) {
+        window.history.scrollRestoration = "manual";
+      }
+      window.scrollTo(0, 0);
+      window.__adstudioxLenis?.scrollTo(0, { immediate: true, force: true });
+    }
+
+    let masterTimeline: gsap.core.Timeline | null = null;
 
     const ctx = gsap.context(() => {
       // Set initial state
-      gsap.set(titleWrapper, { x: 0, scale: 1 });
+      gsap.set(titleWrapper, { x: 0, y: 0, scale: 1 });
+      gsap.set(heroPlatforms, { autoAlpha: 0, y: 24 });
       gsap.set(collageWrapper, { xPercent: 105, opacity: 0 });
       gsap.set(morphShape, {
         width: 0,
@@ -67,11 +82,12 @@ export default function LandingPage() {
           },
         },
       });
+      masterTimeline = tl;
 
       const getDockedTitleLayout = () => {
         const vw = window.innerWidth;
         if (vw < 768) {
-          return { x: 0, scale: 0.82 };
+          return { x: 0, y: 0, scale: 0.82 };
         }
         const leftMargin = vw >= 1024 ? 56 : 32;
         const maxRightEdge = vw * 0.47;
@@ -80,7 +96,7 @@ export default function LandingPage() {
         const dockedScale = Math.min(0.68, (availableWidth * 0.9) / naturalWidth);
         const targetCenterX = leftMargin + availableWidth / 2;
         const targetX = targetCenterX - vw / 2;
-        return { x: targetX, scale: dockedScale };
+        return { x: targetX, y: -58, scale: dockedScale };
       };
 
       // 1. adstudioX glides cleanly to left safe zone, 3-column collage glides in on right
@@ -88,6 +104,7 @@ export default function LandingPage() {
         titleWrapper,
         {
           x: () => getDockedTitleLayout().x,
+          y: () => getDockedTitleLayout().y,
           scale: () => getDockedTitleLayout().scale,
           duration: 2.5,
           ease: "power2.out",
@@ -166,6 +183,27 @@ export default function LandingPage() {
       // 7. STICK & PAUSE on the centered showcase
       tl.to({}, { duration: 3.5 });
 
+      // Animate left-side social platforms strip into docked hero view and clear before morph
+      tl.to(
+        heroPlatforms,
+        {
+          autoAlpha: 1,
+          y: 0,
+          duration: 1.3,
+          ease: "power2.out",
+        },
+        1.1
+      ).to(
+        heroPlatforms,
+        {
+          autoAlpha: 0,
+          y: -14,
+          duration: 0.8,
+          ease: "power2.in",
+        },
+        4.0
+      );
+
       // ScrollTrigger for Light Social Media Connect Section directly after showcase
       ScrollTrigger.create({
         trigger: "#connect",
@@ -185,7 +223,43 @@ export default function LandingPage() {
       });
     }, container);
 
-    return () => ctx.revert();
+    // Auto-scroll from splash logo to the split hero showcase 2s after refreshing/loading home page
+    let autoScrollCancelled = false;
+    const cancelAutoScroll = () => {
+      autoScrollCancelled = true;
+    };
+
+    window.addEventListener("wheel", cancelAutoScroll, { passive: true, once: true });
+    window.addEventListener("touchstart", cancelAutoScroll, { passive: true, once: true });
+
+    const autoScrollTimer = window.setTimeout(() => {
+      if (
+        autoScrollCancelled ||
+        window.location.pathname !== "/" ||
+        window.location.hash ||
+        window.scrollY > 12
+      ) {
+        return;
+      }
+
+      const st = masterTimeline?.scrollTrigger;
+      const targetY = st
+        ? st.start + (st.end - st.start) * 0.21
+        : Math.round(container.offsetHeight * 0.17);
+
+      if (window.__adstudioxLenis) {
+        window.__adstudioxLenis.scrollTo(targetY, { duration: 1.5 });
+      } else {
+        window.scrollTo({ top: targetY, behavior: "smooth" });
+      }
+    }, 2000);
+
+    return () => {
+      window.clearTimeout(autoScrollTimer);
+      window.removeEventListener("wheel", cancelAutoScroll);
+      window.removeEventListener("touchstart", cancelAutoScroll);
+      ctx.revert();
+    };
   }, []);
 
   return (
@@ -224,6 +298,14 @@ export default function LandingPage() {
                 className="absolute z-20 will-change-transform flex items-center justify-center pointer-events-auto"
               >
                 <AdstudioXText />
+              </div>
+
+              {/* 1b. Left Social Platforms Strip (appears cleanly under docked adstudioX) */}
+              <div
+                ref={heroPlatformsRef}
+                className="hidden md:flex opacity-0 invisible absolute left-8 lg:left-14 w-[calc(47vw-32px)] lg:w-[calc(47vw-56px)] top-[calc(50%+18px)] z-20 items-center justify-center pointer-events-auto will-change-transform"
+              >
+                <HeroSocialPlatforms />
               </div>
 
               {/* 2. Right Media Collage: 3-column auto-scrolling loop */}

@@ -5,7 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import ShimmerButton from "@/Frontend/UI Components/Small Components/ShimmerButton";
 
-/* Clean Custom SVG Social Icons (Facebook, Instagram, WhatsApp, YouTube, LinkedIn, TikTok, X) */
+/* Clean Custom SVG Social Icons (Facebook, Instagram, LinkedIn, TikTok, Snapchat, Google Ads) */
 const FacebookIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
     <path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.7v3h2.5V21h3.3z" />
@@ -17,19 +17,6 @@ const InstagramIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
     <rect x="2.5" y="2.5" width="19" height="19" rx="5.5" />
     <circle cx="12" cy="12" r="4.2" />
     <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
-  </svg>
-);
-
-const WhatsAppIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    <path d="M20.5 11.8a8.5 8.5 0 0 1-12.5 7.5L3.5 20.5l1.3-4.3A8.5 8.5 0 1 1 20.5 11.8Z" />
-    <path d="M9.4 9.2c.2-.4.5-.4.7-.4h.6c.2 0 .4.1.5.4l.6 1.4c.1.2.1.4 0 .6l-.4.5c-.1.2-.1.3 0 .5.4.7 1 1.3 1.7 1.7.2.1.4.1.5 0l.6-.4c.2-.1.4-.1.6 0l1.4.6c.3.1.4.3.4.5v.6c0 .2 0 .5-.4.7-.6.3-1.6.4-2.8-.1-1.4-.6-2.9-2.1-3.5-3.5-.5-1.2-.4-2.2-.1-2.8Z" fill="currentColor" stroke="none" />
-  </svg>
-);
-
-const YouTubeIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M21.6 7.2a2.7 2.7 0 0 0-1.9-1.9C18 4.8 12 4.8 12 4.8s-6 0-7.7.5a2.7 2.7 0 0 0-1.9 1.9C2 8.9 2 12 2 12s0 3.1.4 4.8a2.7 2.7 0 0 0 1.9 1.9c1.7.5 7.7.5 7.7.5s6 0 7.7-.5a2.7 2.7 0 0 0 1.9-1.9c.4-1.7.4-4.8.4-4.8s0-3.1-.4-4.8ZM10 15.2V8.8l5.4 3.2L10 15.2Z" />
   </svg>
 );
 
@@ -45,20 +32,53 @@ const TikTokIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
   </svg>
 );
 
-const XBrandIcon = ({ className = "w-5 h-5" }: { className?: string }) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
-    <path d="M18.3 3.5h2.9l-6.3 7.2L22.3 20.5h-5.8l-4.5-5.9-5.2 5.9H3.9l6.7-7.7L3.5 3.5h6l4.1 5.4 4.7-5.4Zm-1 15.3h1.6L8.6 5.1H6.9l10.4 13.7Z" />
+const SnapchatIcon = ({
+  className = "w-5 h-5",
+  colorful = false,
+}: {
+  className?: string;
+  colorful?: boolean;
+}) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M12 3.8 C9.2 3.8 7.5 5.65 7.5 8.45 L7.5 10.2 C6.82 10.02 6.0 10.14 5.7 10.52 C5.42 10.86 5.54 11.4 6.04 11.6 C6.48 11.8 6.95 11.98 7.2 12.2 C7.4 12.38 7.36 12.72 7.16 13.04 C6.45 14.18 5.4 15.0 4.22 15.5 C3.76 15.68 3.72 16.24 4.34 16.48 C5.0 16.74 5.65 16.86 6.08 17.1 C6.45 17.32 6.76 17.82 7.45 17.82 C8.16 17.82 8.82 17.82 9.5 18.22 C10.28 18.68 10.94 19.55 12 19.55 C13.06 19.55 13.72 18.68 14.5 18.22 C15.18 17.82 15.84 17.82 16.55 17.82 C17.24 17.82 17.55 17.32 17.92 17.1 C18.35 16.86 19.0 16.74 19.66 16.48 C20.28 16.24 20.24 15.68 19.78 15.5 C18.6 15.0 17.55 14.18 16.84 13.04 C16.64 12.72 16.6 12.38 16.8 12.2 C17.05 11.98 17.52 11.8 17.96 11.6 C18.46 11.4 18.58 10.86 18.3 10.52 C18.0 10.14 17.18 10.02 16.5 10.2 L16.5 8.45 C16.5 5.65 14.8 3.8 12 3.8 Z"
+      fill={colorful ? "#FFFC00" : "none"}
+      stroke={colorful ? "#141210" : "currentColor"}
+      strokeWidth={colorful ? "1.5" : "1.8"}
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
+const GoogleAdsIcon = ({
+  className = "w-5 h-5",
+  colorful = false,
+}: {
+  className?: string;
+  colorful?: boolean;
+}) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+    <path
+      d="M4.3 16.8 L10.25 6.35 C10.8 5.38 12.05 5.05 13.02 5.6 C14.0 6.15 14.32 7.4 13.77 8.37 L7.82 18.82 C7.27 19.79 6.02 20.12 5.05 19.57 C4.08 19.02 3.75 17.77 4.3 16.8 Z"
+      fill={colorful ? "#FBBC04" : "currentColor"}
+      opacity={colorful ? 1 : 0.9}
+    />
+    <path
+      d="M14.0 6.35 L19.95 16.8 C20.5 17.77 20.17 19.02 19.2 19.57 C18.23 20.12 16.98 19.79 16.43 18.82 L10.48 8.37 C9.93 7.4 10.25 6.15 11.22 5.6 C12.2 5.05 13.45 5.38 14.0 6.35 Z"
+      fill={colorful ? "#4285F4" : "currentColor"}
+      opacity={colorful ? 1 : 0.65}
+    />
+    <circle cx="6.1" cy="17.8" r="2.25" fill={colorful ? "#34A853" : "currentColor"} />
   </svg>
 );
 
 const MINI_SOCIAL_ICONS = [
   { name: "Facebook", Icon: FacebookIcon },
   { name: "Instagram", Icon: InstagramIcon },
-  { name: "WhatsApp", Icon: WhatsAppIcon },
-  { name: "YouTube", Icon: YouTubeIcon },
   { name: "LinkedIn", Icon: LinkedInIcon },
   { name: "TikTok", Icon: TikTokIcon },
-  { name: "X", Icon: XBrandIcon },
+  { name: "Snapchat", Icon: SnapchatIcon },
+  { name: "Google Ads", Icon: GoogleAdsIcon },
 ];
 
 const GRID_COLS = 11;
@@ -165,16 +185,16 @@ export default function SocialMediaConnect() {
            ============================================================ */}
         <div className="connect-reveal relative w-full max-w-[780px] mt-3 sm:mt-4 pb-4">
           {/* Desktop Stepped SVG Border & Circuit Connections (replaces top card border so lines flow seamlessly through every card) */}
-          <div className="hidden sm:block relative w-full h-[100px] pointer-events-none select-none">
+          <div className="hidden sm:block relative w-full h-[118px] pointer-events-none select-none">
             <svg
               aria-hidden="true"
-              viewBox="0 0 780 100"
+              viewBox="0 0 780 118"
               preserveAspectRatio="none"
               className="absolute inset-0 w-full h-full overflow-visible z-10"
             >
               {/* Main Continuous Rounded Stepped Top Rim */}
               <path
-                d="M 0.6 100 A 28 28 0 0 1 28.6 72 L 164 72 Q 176 72 176 60 L 176 56 Q 176 44 188 44 L 284 44 Q 296 44 296 32 L 296 32 Q 296 20 308 20 L 472 20 Q 484 20 484 32 L 484 32 Q 484 44 496 44 L 592 44 Q 604 44 604 56 L 604 60 Q 604 72 616 72 L 751.4 72 A 28 28 0 0 1 779.4 100"
+                d="M 0.6 118 A 26 26 0 0 1 26.6 92 L 126 92 Q 138 92 138 80 L 138 78 Q 138 68 148 68 L 224 68 Q 236 68 236 58 L 236 56 Q 236 46 246 46 L 324 46 Q 334 46 334 36 L 334 32 Q 334 22 344 22 L 436 22 Q 446 22 446 32 L 446 36 Q 446 46 456 46 L 534 46 Q 544 46 544 56 L 544 58 Q 544 68 554 68 L 630 68 Q 642 68 642 78 L 642 80 Q 642 92 654 92 L 753.4 92 A 26 26 0 0 1 779.4 118"
                 fill="none"
                 stroke="#FED7AA"
                 strokeWidth="1.25"
@@ -182,115 +202,166 @@ export default function SocialMediaConnect() {
 
               {/* Animated Orange Pulses Traveling Left -> Center & Right -> Center */}
               <path
-                d="M 28.6 72 L 164 72 Q 176 72 176 60 L 176 56 Q 176 44 188 44 L 284 44 Q 296 44 296 32 Q 296 20 308 20 L 350 20"
+                d="M 26.6 92 L 126 92 Q 138 92 138 80 L 138 78 Q 138 68 148 68 L 224 68 Q 236 68 236 58 L 236 56 Q 236 46 246 46 L 324 46 Q 334 46 334 36 L 334 32 Q 334 22 344 22 L 365 22"
                 fill="none"
                 stroke="#EA580C"
                 strokeWidth="1.75"
-                strokeDasharray="18 220"
+                strokeDasharray="18 240"
                 strokeLinecap="round"
                 style={{ animation: "trace-pulse-left 3.2s linear infinite" }}
               />
               <path
-                d="M 751.4 72 L 616 72 Q 604 72 604 60 L 604 56 Q 604 44 592 44 L 496 44 Q 484 44 484 32 Q 484 20 472 20 L 430 20"
+                d="M 753.4 92 L 654 92 Q 642 92 642 80 L 642 78 Q 642 68 630 68 L 554 68 Q 544 68 544 58 L 544 56 Q 544 46 534 46 L 456 46 Q 446 46 446 36 L 446 32 Q 446 22 436 22 L 415 22"
                 fill="none"
                 stroke="#EA580C"
                 strokeWidth="1.75"
-                strokeDasharray="18 220"
+                strokeDasharray="18 240"
                 strokeLinecap="round"
                 style={{ animation: "trace-pulse-left 3.2s linear 1.2s infinite" }}
               />
 
               {/* Clean Circuit Junction Nodes along Steps */}
-              <circle cx="176" cy="58" r="2.8" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
-              <circle cx="296" cy="32" r="2.8" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
-              <circle cx="484" cy="32" r="2.8" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
-              <circle cx="604" cy="58" r="2.8" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
+              <circle cx="138" cy="79" r="2.6" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
+              <circle cx="236" cy="57" r="2.6" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
+              <circle cx="334" cy="34" r="2.6" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
+              <circle cx="446" cy="34" r="2.6" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
+              <circle cx="544" cy="57" r="2.6" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
+              <circle cx="642" cy="79" r="2.6" fill="#FFFFFF" stroke="#FDBA74" strokeWidth="1.4" />
             </svg>
 
-            {/* 5 Stepped Platform Cards Centered On Their Wire Levels
-                Outer div: exact -50%/-50% wire centering (untouched by GSAP)
-                Middle .connect-node div: GSAP entrance animation only (no CSS transition)
-                Inner div: CSS hover lift & border transition */}
-            {/* 1. Facebook (y=72) */}
+            {/* 7 Stepped Platform Cards Centered On Their Wire Levels (FB, Instagram, LinkedIn + X + TikTok, Snapchat, Google Ads) */}
+            {/* 1. FB (y=92) */}
             <div
-              style={{ left: "16.4%", top: "72px" }}
+              style={{ left: "11.2%", top: "92px" }}
               className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
               <div className="connect-node">
-                <div className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
+                <div
+                  title="FB"
+                  className="group w-12 h-12 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center"
+                >
                   <FacebookIcon className="w-5 h-5 text-[#1877F2] group-hover:scale-110 transition-transform" />
                 </div>
               </div>
             </div>
 
-            {/* 2. Instagram (y=44) */}
+            {/* 2. Instagram (y=68) */}
             <div
-              style={{ left: "31.8%", top: "44px" }}
+              style={{ left: "24.1%", top: "68px" }}
               className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
               <div className="connect-node">
-                <div className="group w-16 h-16 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
-                  <InstagramIcon className="w-6 h-6 text-[#E4405F] group-hover:scale-110 transition-transform" />
+                <div
+                  title="Instagram"
+                  className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center"
+                >
+                  <InstagramIcon className="w-5 h-5 text-[#E4405F] group-hover:scale-110 transition-transform" />
                 </div>
               </div>
             </div>
 
-            {/* 3. Center Core Hub: adstudioX (y=20) */}
+            {/* 3. LinkedIn (y=46) */}
             <div
-              style={{ left: "50%", top: "20px" }}
+              style={{ left: "36.7%", top: "46px" }}
               className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
               <div className="connect-node">
-                <div className="group relative w-20 h-20 rounded-[22px] bg-white border border-orange-300/90 shadow-[0_18px_42px_-10px_rgba(234,88,12,0.22)] hover:scale-105 transition-all duration-300 flex items-center justify-center">
+                <div
+                  title="LinkedIn"
+                  className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center"
+                >
+                  <LinkedInIcon className="w-5 h-5 text-[#0A66C2] group-hover:scale-110 transition-transform" />
+                </div>
+              </div>
+            </div>
+
+            {/* 4. Center Core Hub: adstudioX (y=22) */}
+            <div
+              style={{ left: "50%", top: "22px" }}
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
+            >
+              <div className="connect-node">
+                <div className="group relative w-[74px] h-[74px] rounded-[20px] bg-white border border-orange-300/90 shadow-[0_18px_42px_-10px_rgba(234,88,12,0.22)] hover:scale-105 transition-all duration-300 flex items-center justify-center">
                   <span className="absolute inset-1.5 rounded-2xl bg-gradient-to-br from-orange-50 to-white pointer-events-none" />
-                  <span className="relative z-10 text-3xl font-extrabold tracking-tight text-[#EA580C]">
-                    X
+                  <span className="relative z-10 text-2xl sm:text-[28px] font-extrabold tracking-[-0.04em] leading-none">
+                    <span className="text-[#141210]">a</span>
+                    <span className="text-[#EA580C]">X</span>
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* 4. WhatsApp (y=44) */}
+            {/* 5. TikTok (y=46) */}
             <div
-              style={{ left: "68.2%", top: "44px" }}
+              style={{ left: "63.3%", top: "46px" }}
               className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
               <div className="connect-node">
-                <div className="group w-16 h-16 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
-                  <WhatsAppIcon className="w-6 h-6 text-[#25D366] group-hover:scale-110 transition-transform" />
+                <div
+                  title="TikTok"
+                  className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center"
+                >
+                  <TikTokIcon className="w-5 h-5 text-[#141210] group-hover:scale-110 transition-transform" />
                 </div>
               </div>
             </div>
 
-            {/* 5. YouTube (y=72) */}
+            {/* 6. Snapchat (y=68) */}
             <div
-              style={{ left: "83.6%", top: "72px" }}
+              style={{ left: "75.9%", top: "68px" }}
               className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
             >
               <div className="connect-node">
-                <div className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center">
-                  <YouTubeIcon className="w-5 h-5 text-[#FF0000] group-hover:scale-110 transition-transform" />
+                <div
+                  title="Snapchat"
+                  className="group w-14 h-14 rounded-2xl bg-white border border-orange-200/85 shadow-[0_12px_30px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center"
+                >
+                  <SnapchatIcon colorful className="w-6 h-6 group-hover:scale-110 transition-transform" />
+                </div>
+              </div>
+            </div>
+
+            {/* 7. Google Ads (y=92) */}
+            <div
+              style={{ left: "88.8%", top: "92px" }}
+              className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 z-20"
+            >
+              <div className="connect-node">
+                <div
+                  title="Google Ads"
+                  className="group w-12 h-12 rounded-2xl bg-white border border-orange-200/85 shadow-[0_10px_28px_-8px_rgba(20,18,16,0.1)] hover:border-[#EA580C]/70 hover:-translate-y-1 transition-all duration-300 flex items-center justify-center"
+                >
+                  <GoogleAdsIcon colorful className="w-5 h-5 group-hover:scale-110 transition-transform" />
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Mobile 5-Icon Compact Arch (< 640px) */}
-          <div className="sm:hidden relative z-20 flex items-center justify-center gap-2.5 -mb-7">
-            <div className="w-11 h-11 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center">
+          {/* Mobile 6-Icon Compact Arch (< 640px) */}
+          <div className="sm:hidden relative z-20 flex items-center justify-center gap-1.5 -mb-6">
+            <div className="w-9 h-9 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center">
               <FacebookIcon className="w-4 h-4 text-[#1877F2]" />
             </div>
-            <div className="w-12 h-12 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center -translate-y-1.5">
-              <InstagramIcon className="w-5 h-5 text-[#E4405F]" />
+            <div className="w-9 h-9 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center -translate-y-1">
+              <InstagramIcon className="w-4 h-4 text-[#E4405F]" />
             </div>
-            <div className="w-14 h-14 rounded-2xl bg-white border border-orange-300 shadow-md flex items-center justify-center -translate-y-3">
-              <span className="text-xl font-extrabold text-[#EA580C]">X</span>
+            <div className="w-9 h-9 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center -translate-y-2">
+              <LinkedInIcon className="w-4 h-4 text-[#0A66C2]" />
             </div>
-            <div className="w-12 h-12 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center -translate-y-1.5">
-              <WhatsAppIcon className="w-5 h-5 text-[#25D366]" />
+            <div className="w-11 h-11 rounded-2xl bg-white border border-orange-300 shadow-md flex items-center justify-center -translate-y-3">
+              <span className="text-base font-extrabold tracking-[-0.04em] leading-none">
+                <span className="text-[#141210]">a</span>
+                <span className="text-[#EA580C]">X</span>
+              </span>
             </div>
-            <div className="w-11 h-11 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center">
-              <YouTubeIcon className="w-4 h-4 text-[#FF0000]" />
+            <div className="w-9 h-9 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center -translate-y-2">
+              <TikTokIcon className="w-4 h-4 text-[#141210]" />
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center -translate-y-1">
+              <SnapchatIcon colorful className="w-4 h-4" />
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-white border border-orange-200/80 shadow-sm flex items-center justify-center">
+              <GoogleAdsIcon colorful className="w-4 h-4" />
             </div>
           </div>
 
@@ -376,7 +447,7 @@ export default function SocialMediaConnect() {
               </h3>
 
               <p className="text-xs sm:text-sm text-stone-500 font-normal leading-relaxed max-w-xs mx-auto mb-6">
-                Move across every feed seamlessly across Instagram, Facebook, WhatsApp, YouTube, TikTok &amp; LinkedIn unified in one place.
+                Move across every feed seamlessly across FB, Instagram, LinkedIn, TikTok, Snapchat &amp; Google Ads unified in one place.
               </p>
 
               <ShimmerButton
