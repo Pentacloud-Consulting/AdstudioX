@@ -1,21 +1,47 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import {
-  SESSION_COOKIE_NAME,
-  verifyAdminSessionToken,
-} from "@/Backend/Sign/Login Backend";
+  requireWorkspaceSession,
+  UnauthorizedError,
+  ForbiddenError,
+} from "@/Backend/Auth/workspaceSession";
 
 export async function GET() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const user = verifyAdminSessionToken(token);
-
-  if (!user) {
+  try {
+    const ctx = await requireWorkspaceSession();
+    return NextResponse.json({
+      authenticated: true,
+      user: {
+        email: ctx.email,
+        name: ctx.name,
+        role: ctx.role,
+        company: ctx.workspaceName,
+        userId: ctx.userId,
+        workspaceId: ctx.workspaceId,
+        workspaceName: ctx.workspaceName,
+      },
+      workspace: {
+        id: ctx.workspaceId,
+        name: ctx.workspaceName,
+        slug: ctx.workspaceSlug,
+        role: ctx.role,
+      },
+    });
+  } catch (err) {
+    if (err instanceof ForbiddenError) {
+      return NextResponse.json(
+        { authenticated: false, user: null, error: err.message },
+        { status: 403 }
+      );
+    }
+    if (err instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { authenticated: false, user: null },
+        { status: 401 }
+      );
+    }
     return NextResponse.json(
       { authenticated: false, user: null },
       { status: 401 }
     );
   }
-
-  return NextResponse.json({ authenticated: true, user });
 }

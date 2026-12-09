@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import {
-  authenticateAdminCredentials,
+  authenticateWorkspaceUser,
   createAdminSessionToken,
   SESSION_COOKIE_NAME,
 } from "@/Backend/Sign/Login Backend";
@@ -17,12 +17,12 @@ export async function POST(request: Request) {
       rememberMe?: boolean;
     };
 
-    const result = authenticateAdminCredentials(
+    const result = await authenticateWorkspaceUser(
       body.email ?? "",
       body.password ?? ""
     );
 
-    if (!result.valid || !result.user) {
+    if (!result.valid || !result.user || !result.claims) {
       return NextResponse.json(
         { ok: false, error: result.error || "Invalid credentials." },
         { status: 401 }
@@ -30,11 +30,13 @@ export async function POST(request: Request) {
     }
 
     const rememberMe = Boolean(body.rememberMe);
-    const { tokenTtlMs, cookieMaxAge } = getSessionOptionsForRememberMe(rememberMe);
-    const token = createAdminSessionToken(result.user.email, tokenTtlMs);
+    const { tokenTtlMs, cookieMaxAge } =
+      getSessionOptionsForRememberMe(rememberMe);
+    const token = createAdminSessionToken(result.claims, tokenTtlMs);
     const isHttps =
       request.headers.get("x-forwarded-proto") === "https" ||
       request.url.startsWith("https://");
+
     const response = NextResponse.json({
       ok: true,
       user: result.user,
