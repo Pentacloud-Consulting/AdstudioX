@@ -1,14 +1,26 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Bell,
   ChevronRight,
   LogOut,
   Menu,
+  MessageCircle,
   Search,
   Sparkles,
 } from "lucide-react";
+
+interface LiveInboxAlert {
+  id: string;
+  participantName: string;
+  platform: "facebook" | "instagram";
+  channelType: "comment" | "dm";
+  externalPostId?: string;
+  lastMessageText: string;
+  unreadCount: number;
+}
 
 interface TopBarProps {
   breadcrumb: string[];
@@ -44,8 +56,41 @@ export default function TopBar({
 }: TopBarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [unreadInboxCount, setUnreadInboxCount] = useState(0);
+  const [unreadInboxAlerts, setUnreadInboxAlerts] = useState<LiveInboxAlert[]>(
+    []
+  );
   const searchInputRef = useRef<HTMLInputElement>(null);
   const rightActionsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadAlerts = () => {
+      fetch("/api/integrations/meta/inbox?unreadOnly=1", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              counts?: { totalUnread?: number };
+              threads?: LiveInboxAlert[];
+            } | null
+          ) => {
+            if (!active || !data) return;
+            setUnreadInboxCount(data.counts?.totalUnread ?? 0);
+            setUnreadInboxAlerts((data.threads || []).slice(0, 4));
+          }
+        )
+        .catch(() => {});
+    };
+    loadAlerts();
+    const timer = setInterval(loadAlerts, 30000);
+    window.addEventListener("adstudiox:inbox-changed", loadAlerts);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("adstudiox:inbox-changed", loadAlerts);
+    };
+  }, []);
 
   // Cmd/Ctrl + K focuses quick search
   useEffect(() => {
@@ -156,11 +201,17 @@ export default function TopBar({
               className="relative w-9 h-9 rounded-xl bg-[#FFFBF7] border border-orange-200/80 hover:border-[#EA580C] flex items-center justify-center text-stone-600 hover:text-[#EA580C] transition-colors cursor-pointer"
             >
               <Bell className="w-4 h-4" />
-              <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
+              {unreadInboxCount > 0 ? (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#EA580C] text-white text-[9px] font-bold flex items-center justify-center">
+                  {unreadInboxCount > 99 ? "99+" : unreadInboxCount}
+                </span>
+              ) : (
+                <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
+              )}
             </button>
 
             {notifOpen && (
-              <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-orange-200/85 shadow-[0_20px_50px_-16px_rgba(234,88,12,0.2)] p-3 z-40">
+              <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white border border-orange-200/85 shadow-[0_20px_50px_-16px_rgba(234,88,12,0.2)] p-3 z-40">
                 <div className="flex items-center justify-between px-1 pb-2 mb-2 border-b border-orange-100">
                   <span className="text-xs font-semibold text-[#141210]">
                     Studio Updates
@@ -169,7 +220,45 @@ export default function TopBar({
                     Live
                   </span>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {unreadInboxAlerts.length > 0 && (
+                    <div className="space-y-1.5 pb-1">
+                      {unreadInboxAlerts.map((item) => {
+                        const tabParam =
+                          item.platform === "instagram" ? "instagram" : "fb";
+                        const targetHref =
+                          item.channelType === "comment" && item.externalPostId
+                            ? `/dashboard?tab=${tabParam}&postId=${encodeURIComponent(
+                                item.externalPostId
+                              )}`
+                            : `/dashboard?tab=${tabParam}&messages=1`;
+                        return (
+                          <Link
+                            key={item.id}
+                            href={targetHref}
+                            onClick={() => setNotifOpen(false)}
+                            className="block rounded-xl bg-[#FFF3E8] border border-orange-200/80 p-2.5 hover:border-[#EA580C] transition-colors"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="flex items-center gap-1.5 text-xs font-semibold text-[#141210] truncate">
+                                <MessageCircle className="w-3 h-3 text-[#EA580C] shrink-0" />
+                                <span className="truncate">
+                                  {item.participantName}
+                                </span>
+                              </span>
+                              <span className="text-[10px] font-bold text-[#EA580C] uppercase shrink-0">
+                                {item.platform === "instagram" ? "IG" : "FB"}{" "}
+                                {item.channelType}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-stone-600 mt-1 truncate">
+                              {item.lastMessageText || "New customer activity"}
+                            </p>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
                   {NOTIFICATIONS.map((item) => (
                     <div
                       key={item.title}

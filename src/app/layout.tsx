@@ -23,9 +23,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${plusJakartaSans.variable} ${plusJakartaSans.className} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col font-sans bg-background text-foreground overflow-x-hidden selection:bg-orange-100 selection:text-orange-950">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col font-sans bg-background text-foreground overflow-x-hidden selection:bg-orange-100 selection:text-orange-950"
+      >
         {children}
       </body>
     </html>

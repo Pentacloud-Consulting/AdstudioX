@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -12,12 +12,15 @@ import {
   Megaphone,
   PanelLeftClose,
   PanelLeftOpen,
+  Send,
   Share2,
   X,
 } from "lucide-react";
 
 export type DashboardNavId =
   | "dashboard"
+  | "publisher"
+  | "meta"
   | "fb"
   | "instagram"
   | "linkedin"
@@ -33,8 +36,10 @@ type AccordionSection = "social" | "storage" | null;
 
 export const DASHBOARD_NAV_LABELS: Record<DashboardNavId, string[]> = {
   dashboard: ["Dashboard", "Overview"],
-  fb: ["Social Integrations", "FB"],
-  instagram: ["Social Integrations", "Instagram"],
+  publisher: ["Publisher", "Unified Composer"],
+  meta: ["Social Integrations", "Meta"],
+  fb: ["Social Integrations", "Meta", "Facebook"],
+  instagram: ["Social Integrations", "Meta", "Instagram"],
   linkedin: ["Social Integrations", "LinkedIn"],
   tiktok: ["Social Integrations", "TikTok"],
   snapchat: ["Social Integrations", "Snapchat"],
@@ -44,6 +49,28 @@ export const DASHBOARD_NAV_LABELS: Record<DashboardNavId, string[]> = {
   gcp: ["Storage", "Storage Option", "GCP"],
   "google-drive": ["Storage", "Storage Option", "Google Drive"],
 };
+
+function MetaBrandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+      <defs>
+        <linearGradient id="meta-sidebar-grad" x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stopColor="#0081FB" />
+          <stop offset="100%" stopColor="#0064E0" />
+        </linearGradient>
+      </defs>
+      <rect width="24" height="24" rx="6" fill="url(#meta-sidebar-grad)" />
+      <path
+        d="M7.2 15.8c-1.5 0-2.5-1.2-2.5-3.1 0-2.4 1.6-4.7 3.4-4.7 1.3 0 2.3 1 3.9 3.3 1.6-2.3 2.6-3.3 3.9-3.3 1.8 0 3.4 2.3 3.4 4.7 0 1.9-1 3.1-2.5 3.1-1.3 0-2.2-.9-3.8-3.1l-1-1.4-1 1.4c-1.6 2.2-2.5 3.1-3.8 3.1Z"
+        fill="none"
+        stroke="#FFFFFF"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 function FacebookBrandIcon() {
   return (
@@ -164,12 +191,20 @@ const SOCIAL_INTEGRATIONS: {
   label: string;
   icon: React.ComponentType;
 }[] = [
-  { id: "fb", label: "FB", icon: FacebookBrandIcon },
-  { id: "instagram", label: "Instagram", icon: InstagramBrandIcon },
+  { id: "meta", label: "Meta", icon: MetaBrandIcon },
   { id: "linkedin", label: "LinkedIn", icon: LinkedInBrandIcon },
   { id: "tiktok", label: "TikTok", icon: TikTokBrandIcon },
   { id: "snapchat", label: "Snapchat", icon: SnapchatBrandIcon },
   { id: "google-ads", label: "Google Ads", icon: GoogleAdsBrandIcon },
+];
+
+const META_SUB_ITEMS: {
+  id: DashboardNavId;
+  label: string;
+  icon: React.ComponentType;
+}[] = [
+  { id: "fb", label: "Facebook", icon: FacebookBrandIcon },
+  { id: "instagram", label: "Instagram", icon: InstagramBrandIcon },
 ];
 
 const STORAGE_OPTIONS: {
@@ -183,7 +218,15 @@ const STORAGE_OPTIONS: {
   { id: "google-drive", label: "Google Drive", icon: HardDrive },
 ];
 
-const SOCIAL_IDS = new Set<DashboardNavId>(SOCIAL_INTEGRATIONS.map((i) => i.id));
+const SOCIAL_IDS = new Set<DashboardNavId>([
+  "meta",
+  "fb",
+  "instagram",
+  "linkedin",
+  "tiktok",
+  "snapchat",
+  "google-ads",
+]);
 const STORAGE_IDS = new Set<DashboardNavId>(STORAGE_OPTIONS.map((i) => i.id));
 
 function getPrimaryButtonClasses(highlighted: boolean, collapsed: boolean): string {
@@ -204,6 +247,9 @@ interface SideBarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   userEmail: string;
+  metaConnected?: boolean;
+  facebookConnected?: boolean;
+  instagramConnected?: boolean;
 }
 
 export default function SideBar({
@@ -212,9 +258,80 @@ export default function SideBar({
   mobileOpen,
   onCloseMobile,
   userEmail,
+  metaConnected: metaConnectedProp,
+  facebookConnected: facebookConnectedProp,
+  instagramConnected: instagramConnectedProp,
 }: SideBarProps) {
-  const [openSection, setOpenSection] = useState<AccordionSection>(null);
+  const [openSection, setOpenSection] = useState<AccordionSection>(() =>
+    SOCIAL_IDS.has(activeNav) ? "social" : null
+  );
   const [collapsed, setCollapsed] = useState(false);
+  const [fetchedMetaState, setFetchedMetaState] = useState<{
+    metaConnected: boolean;
+    facebookConnected: boolean;
+    instagramConnected: boolean;
+  }>({
+    metaConnected: false,
+    facebookConnected: false,
+    instagramConnected: false,
+  });
+
+  useEffect(() => {
+    if (
+      typeof metaConnectedProp === "boolean" &&
+      typeof facebookConnectedProp === "boolean" &&
+      typeof instagramConnectedProp === "boolean"
+    ) {
+      return;
+    }
+    let active = true;
+    const loadStatus = () => {
+      fetch("/api/integrations/meta/status", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              metaConnected?: boolean;
+              facebookCount?: number;
+              instagramCount?: number;
+            } | null
+          ) => {
+            if (active && data) {
+              const isMeta = Boolean(data.metaConnected);
+              setFetchedMetaState({
+                metaConnected: isMeta,
+                facebookConnected: isMeta && (data.facebookCount ?? 0) > 0,
+                instagramConnected: isMeta && (data.instagramCount ?? 0) > 0,
+              });
+            }
+          }
+        )
+        .catch(() => {});
+    };
+    loadStatus();
+    window.addEventListener("adstudiox:meta-status-changed", loadStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("adstudiox:meta-status-changed", loadStatus);
+    };
+  }, [metaConnectedProp, facebookConnectedProp, instagramConnectedProp]);
+
+  const metaConnected =
+    typeof metaConnectedProp === "boolean"
+      ? metaConnectedProp
+      : fetchedMetaState.metaConnected;
+  const facebookConnected =
+    typeof facebookConnectedProp === "boolean"
+      ? facebookConnectedProp
+      : fetchedMetaState.facebookConnected;
+  const instagramConnected =
+    typeof instagramConnectedProp === "boolean"
+      ? instagramConnectedProp
+      : fetchedMetaState.instagramConnected;
+
+  const visibleMetaSubItems = META_SUB_ITEMS.filter((sub) =>
+    sub.id === "fb" ? facebookConnected : instagramConnected
+  );
 
   const isSocialActive = openSection === "social" || SOCIAL_IDS.has(activeNav);
   const isStorageActive = openSection === "storage" || STORAGE_IDS.has(activeNav);
@@ -307,6 +424,21 @@ export default function SideBar({
               </button>
             </div>
 
+            {/* 1b. Unified Post Publisher */}
+            <div>
+              <Link
+                href="/publisher"
+                onClick={onCloseMobile}
+                title={isCollapsed ? "Post Publisher" : undefined}
+                className={getPrimaryButtonClasses(activeNav === "publisher", isCollapsed)}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Send className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                  {!isCollapsed && <span className="truncate">Publisher</span>}
+                </span>
+              </Link>
+            </div>
+
             {/* 2. Social Integrations Accordion */}
             <div>
               <button
@@ -333,7 +465,12 @@ export default function SideBar({
                 <ul className="mt-2 ml-4 pl-3 border-l border-orange-200/80 space-y-1">
                   {SOCIAL_INTEGRATIONS.map((item) => {
                     const IconComp = item.icon;
-                    const isActive = activeNav === item.id;
+                    const isMetaParent = item.id === "meta";
+                    const isActive =
+                      activeNav === item.id ||
+                      (isMetaParent &&
+                        metaConnected &&
+                        (activeNav === "fb" || activeNav === "instagram"));
                     return (
                       <li key={item.id}>
                         <button
@@ -353,6 +490,38 @@ export default function SideBar({
                             <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
                           )}
                         </button>
+
+                        {isMetaParent &&
+                          metaConnected &&
+                          visibleMetaSubItems.length > 0 && (
+                          <ul className="mt-1.5 ml-3.5 pl-2.5 border-l border-orange-200/70 space-y-1">
+                            {visibleMetaSubItems.map((sub) => {
+                              const SubIcon = sub.icon;
+                              const subActive = activeNav === sub.id;
+                              return (
+                                <li key={sub.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelect(sub.id)}
+                                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                                      subActive
+                                        ? "bg-white text-[#EA580C] border border-orange-200/80 shadow-xs"
+                                        : "text-stone-600 hover:bg-white/80 hover:text-[#141210] border border-transparent"
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      <SubIcon />
+                                      <span>{sub.label}</span>
+                                    </span>
+                                    {subActive && (
+                                      <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
+                                    )}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}

@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import React, { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
   ArrowLeft,
@@ -22,6 +22,7 @@ import SideBar, {
   DashboardNavId,
 } from "@/Frontend/DashBoard/Components/Side Bar";
 import TopBar from "@/Frontend/DashBoard/Components/Top Bar";
+import MetaIntegrationHub from "@/Frontend/DashBoard/Components/MetaIntegrationHub";
 
 interface SessionUser {
   email: string;
@@ -162,10 +163,30 @@ const STORAGE_META: Record<
 
 export default function OverAll() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [user, setUser] = useState<SessionUser | null>(null);
-  const [activeNav, setActiveNav] = useState<DashboardNavId>("dashboard");
+  const urlTab = searchParams.get("tab") as DashboardNavId | null;
+  const initialTab: DashboardNavId =
+    urlTab && urlTab in DASHBOARD_NAV_LABELS && urlTab !== "publisher"
+      ? urlTab
+      : "dashboard";
+  const [activeNav, setActiveNav] = useState<DashboardNavId>(initialTab);
+  const [trackedUrlTab, setTrackedUrlTab] = useState<DashboardNavId | null>(
+    urlTab
+  );
+  if (urlTab !== trackedUrlTab) {
+    setTrackedUrlTab(urlTab);
+    if (urlTab && urlTab in DASHBOARD_NAV_LABELS && urlTab !== "publisher") {
+      setActiveNav(urlTab);
+    }
+  }
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [metaState, setMetaState] = useState({
+    metaConnected: false,
+    facebookConnected: false,
+    instagramConnected: false,
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [hoveredBarIdx, setHoveredBarIdx] = useState<number>(7);
   const [dateRange, setDateRange] = useState("Oct 1 - Oct 31, 2026");
@@ -207,11 +228,66 @@ export default function OverAll() {
     };
   }, [router]);
 
+  // Keep sidebar Meta sub-tabs synced with workspace Meta connection status
+  useEffect(() => {
+    if (checkingAuth || !user) return;
+    let active = true;
+    const syncMetaStatus = () => {
+      fetch("/api/integrations/meta/status", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              metaConnected?: boolean;
+              facebookCount?: number;
+              instagramCount?: number;
+            } | null
+          ) => {
+            if (active && data) {
+              const isMeta = Boolean(data.metaConnected);
+              setMetaState({
+                metaConnected: isMeta,
+                facebookConnected: isMeta && (data.facebookCount ?? 0) > 0,
+                instagramConnected: isMeta && (data.instagramCount ?? 0) > 0,
+              });
+            }
+          }
+        )
+        .catch(() => {});
+    };
+    syncMetaStatus();
+    window.addEventListener("adstudiox:meta-status-changed", syncMetaStatus);
+    return () => {
+      active = false;
+      window.removeEventListener("adstudiox:meta-status-changed", syncMetaStatus);
+    };
+  }, [checkingAuth, user]);
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
     router.refresh();
   };
+
+  const handleMetaConnectionChange = useCallback((connected: boolean) => {
+    setMetaState((prev) => {
+      const nextFb = connected ? prev.facebookConnected : false;
+      const nextIg = connected ? prev.instagramConnected : false;
+      if (
+        prev.metaConnected === connected &&
+        prev.facebookConnected === nextFb &&
+        prev.instagramConnected === nextIg
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        metaConnected: connected,
+        facebookConnected: nextFb,
+        instagramConnected: nextIg,
+      };
+    });
+  }, []);
 
   if (checkingAuth || !user) {
     return (
@@ -225,7 +301,9 @@ export default function OverAll() {
   }
 
   const activePoint = ACTIVITY_SERIES[hoveredBarIdx] ?? ACTIVITY_SERIES[7];
-  const isChannelView = activeNav in CHANNEL_META;
+  const isMetaView =
+    activeNav === "meta" || activeNav === "fb" || activeNav === "instagram";
+  const isChannelView = isMetaView || activeNav in CHANNEL_META;
   const isStorageView = activeNav in STORAGE_META;
 
   const filteredBreakdown = CHANNEL_BREAKDOWN.filter((c) =>
@@ -261,6 +339,9 @@ export default function OverAll() {
         mobileOpen={mobileOpen}
         onCloseMobile={() => setMobileOpen(false)}
         userEmail={user.email}
+        metaConnected={metaState.metaConnected}
+        facebookConnected={metaState.facebookConnected}
+        instagramConnected={metaState.instagramConnected}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -312,7 +393,7 @@ export default function OverAll() {
 
                   <button
                     type="button"
-                    onClick={() => setActiveNav("fb")}
+                    onClick={() => setActiveNav("meta")}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] hover:from-[#C2410C] hover:to-[#EA580C] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] transition-all cursor-pointer"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -583,62 +664,74 @@ export default function OverAll() {
                 <span>Back to Dashboard</span>
               </button>
 
-              <div className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)]">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-orange-100">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9F4] border border-orange-200 text-[11px] font-semibold text-[#EA580C] mb-3">
-                      <Share2 className="w-3 h-3" />
-                      <span>{CHANNEL_META[activeNav].apiNote}</span>
-                    </span>
-                    <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
-                      {CHANNEL_META[activeNav].title}
-                    </h1>
-                    <p className="text-sm text-stone-500 mt-1 max-w-2xl">
-                      {CHANNEL_META[activeNav].description}
-                    </p>
+              {isMetaView ? (
+                <MetaIntegrationHub
+                  activeSubTab={
+                    activeNav === "fb" || activeNav === "instagram"
+                      ? activeNav
+                      : "meta"
+                  }
+                  onChangeSubTab={(tab) => setActiveNav(tab)}
+                  onMetaConnectionChange={handleMetaConnectionChange}
+                />
+              ) : (
+                <div className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-orange-100">
+                    <div>
+                      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9F4] border border-orange-200 text-[11px] font-semibold text-[#EA580C] mb-3">
+                        <Share2 className="w-3 h-3" />
+                        <span>{CHANNEL_META[activeNav].apiNote}</span>
+                      </span>
+                      <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
+                        {CHANNEL_META[activeNav].title}
+                      </h1>
+                      <p className="text-sm text-stone-500 mt-1 max-w-2xl">
+                        {CHANNEL_META[activeNav].description}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConnectedMap((prev) => ({
+                          ...prev,
+                          [activeNav]: !prev[activeNav],
+                        }))
+                      }
+                      className={`px-5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
+                        connectedMap[activeNav]
+                          ? "bg-[#FFF9F4] border border-orange-300 text-[#EA580C]"
+                          : "bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)]"
+                      }`}
+                    >
+                      {connectedMap[activeNav]
+                        ? "Connected · Disconnect"
+                        : "Connect Account"}
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConnectedMap((prev) => ({
-                        ...prev,
-                        [activeNav]: !prev[activeNav],
-                      }))
-                    }
-                    className={`px-5 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shrink-0 ${
-                      connectedMap[activeNav]
-                        ? "bg-[#FFF9F4] border border-orange-300 text-[#EA580C]"
-                        : "bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)]"
-                    }`}
-                  >
-                    {connectedMap[activeNav]
-                      ? "Connected · Disconnect"
-                      : "Connect Account"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 text-xs">
-                  <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
-                    <span className="text-stone-500 block mb-1">Sync Status</span>
-                    <strong className="text-sm text-[#141210]">
-                      {connectedMap[activeNav] ? "Active OAuth Session" : "Not Connected"}
-                    </strong>
-                  </div>
-                  <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
-                    <span className="text-stone-500 block mb-1">Data Storage</span>
-                    <strong className="text-sm text-[#EA580C]">
-                      BYOS Direct Write
-                    </strong>
-                  </div>
-                  <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
-                    <span className="text-stone-500 block mb-1">Zero Retention</span>
-                    <strong className="text-sm text-[#141210]">
-                      PII Hashed In Memory
-                    </strong>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-6 text-xs">
+                    <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
+                      <span className="text-stone-500 block mb-1">Sync Status</span>
+                      <strong className="text-sm text-[#141210]">
+                        {connectedMap[activeNav] ? "Active OAuth Session" : "Not Connected"}
+                      </strong>
+                    </div>
+                    <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
+                      <span className="text-stone-500 block mb-1">Data Storage</span>
+                      <strong className="text-sm text-[#EA580C]">
+                        BYOS Direct Write
+                      </strong>
+                    </div>
+                    <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
+                      <span className="text-stone-500 block mb-1">Zero Retention</span>
+                      <strong className="text-sm text-[#141210]">
+                        PII Hashed In Memory
+                      </strong>
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
 

@@ -1,0 +1,278 @@
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
+import { ObjectId } from "mongodb";
+import {
+  getMediaStorageDir,
+  getPublicAppOrigin,
+} from "@/Backend/Config/env";
+import { getCollections, MediaAssetDoc } from "@/Backend/DB/models";
+import { signMediaAccess, verifyMediaAccess } from "@/Backend/Security/crypto";
+
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_INSTAGRAM_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB (Meta IG limit)
+export const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+
+interface AllowedFormat {
+  mimeType: string;
+  extensions: string[];
+  mediaType: "image" | "video";
+  maxBytes: number;
+}
+
+const ALLOWED_FORMATS: AllowedFormat[] = [
+  {
+    mimeType: "image/jpeg",
+    extensions: [".jpg", ".jpeg"],
+    mediaType: "image",
+    maxBytes: MAX_IMAGE_BYTES,
+  },
+  {
+    mimeType: "image/png",
+    extensions: [".png"],
+    mediaType: "image",
+    maxBytes: MAX_IMAGE_BYTES,
+  },
+  {
+    mimeType: "image/webp",
+    extensions: [".webp"],
+    mediaType: "image",
+    maxBytes: MAX_IMAGE_BYTES,
+  },
+  {
+    mimeType: "video/mp4",
+    extensions: [".mp4"],
+    mediaType: "video",
+    maxBytes: MAX_VIDEO_BYTES,
+  },
+  {
+    mimeType: "video/quicktime",
+    extensions: [".mov"],
+    mediaType: "video",
+    maxBytes: MAX_VIDEO_BYTES,
+  },
+];
+
+function detectFormatFromMagicBytes(buf: Buffer): string | null {
+  if (buf.length < 12) return null;
+
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buf.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buf.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  // ISO BMFF (MP4 / MOV): ....ftyp
+  if (buf.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brand = buf.subarray(8, 12).toString("ascii").toLowerCase();
+    if (brand === "qt  ") return "video/quicktime";
+    return "video/mp4";
+  }
+  return null;
+}
+
+export interface SanitizedMediaAsset {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  mediaType: "image" | "video";
+  previewUrl: string;
+  createdAt: string;
+}
+
+export function sanitizeMediaAsset(doc: MediaAssetDoc): SanitizedMediaAsset {
+  const id = doc._id!.toHexString();
+  return {
+    id,
+    originalName: doc.originalName,
+    mimeType: doc.mimeType,
+    sizeBytes: doc.sizeBytes,
+    mediaType: doc.mediaType,
+    previewUrl: `/api/media/${id}`,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export async function saveUploadedMediaFile(params: {
+  workspaceId: string;
+  userId: string;
+  file: File;
+}): Promise<SanitizedMediaAsset> {
+  const originalName = params.file.name || "upload";
+  const ext = path.extname(originalName).toLowerCase();
+  const claimedMime = (params.file.type || "").toLowerCase();
+  const arrayBuffer = await params.file.arrayBuffer();
+  const buffer = Buffer.from(arrayBuffer);
+
+  if (buffer.length === 0) {
+    throw new Error(`Uploaded file "${originalName}" is empty.`);
+  }
+
+  const detectedMime = detectFormatFromMagicBytes(buffer);
+  const effectiveMime = detectedMime || claimedMime;
+
+  const format = ALLOWED_FORMATS.find(
+    (f) => f.mimeType === effectiveMime || (ext && f.extensions.includes(ext))
+  );
+
+  if (!format) {
+    throw new Error(
+      `Unsupported file format for "${originalName}". Allowed formats: JPG, PNG, WebP, MP4, MOV.`
+    );
+  }
+
+  // Ensure binary magic bytes are consistent with the allowed format
+  if (!detectedMime) {
+    throw new Error(
+      `File "${originalName}" failed media signature validation.`
+    );
+  }
+
+  if (buffer.length > format.maxBytes) {
+    const maxMb = Math.round(format.maxBytes / (1024 * 1024));
+    throw new Error(
+      `File "${originalName}" exceeds the ${maxMb} MB limit for ${format.mediaType} uploads.`
+    );
+  }
+
+  const safeExt = format.extensions[0];
+  const storageKey = `${crypto.randomUUID()}${safeExt}`;
+  const dir = getMediaStorageDir();
+  await fs.mkdir(dir, { recursive: true });
+  const destPath = path.join(dir, storageKey);
+  await fs.writeFile(destPath, buffer);
+
+  const { mediaAssets } = await getCollections();
+  const now = new Date();
+  const doc: MediaAssetDoc = {
+    workspaceId: new ObjectId(params.workspaceId),
+    uploadedByUserId: new ObjectId(params.userId),
+    storageKey,
+    originalName: path.basename(originalName).slice(0, 180),
+    mimeType: format.mimeType,
+    sizeBytes: buffer.length,
+    mediaType: format.mediaType,
+    createdAt: now,
+  };
+
+  const res = await mediaAssets.insertOne(doc);
+  return sanitizeMediaAsset({ ...doc, _id: res.insertedId });
+}
+
+export async function getWorkspaceMediaAssets(
+  workspaceId: string,
+  assetIds: string[]
+): Promise<MediaAssetDoc[]> {
+  const validIds = assetIds
+    .filter((id) => ObjectId.isValid(id))
+    .map((id) => new ObjectId(id));
+
+  if (validIds.length === 0) return [];
+
+  const { mediaAssets } = await getCollections();
+  const wsId = new ObjectId(workspaceId);
+  const docs = await mediaAssets
+    .find({ _id: { $in: validIds }, workspaceId: wsId })
+    .toArray();
+
+  // Preserve requested ordering and ensure every requested asset belongs to workspace
+  const map = new Map(docs.map((d) => [d._id!.toHexString(), d]));
+  const ordered: MediaAssetDoc[] = [];
+  for (const id of assetIds) {
+    const found = map.get(id);
+    if (!found) {
+      throw new Error(
+        `Media asset "${id}" was not found in the active workspace.`
+      );
+    }
+    ordered.push(found);
+  }
+  return ordered;
+}
+
+export async function readMediaFileBuffer(
+  storageKey: string
+): Promise<Buffer> {
+  const safeKey = path.basename(storageKey);
+  const fullPath = path.join(getMediaStorageDir(), safeKey);
+  return fs.readFile(fullPath);
+}
+
+export async function getMediaFilePath(
+  storageKey: string
+): Promise<{ fullPath: string; sizeBytes: number }> {
+  const safeKey = path.basename(storageKey);
+  const fullPath = path.join(getMediaStorageDir(), safeKey);
+  const stat = await fs.stat(fullPath);
+  return { fullPath, sizeBytes: stat.size };
+}
+
+export async function deleteWorkspaceMediaAsset(
+  workspaceId: string,
+  assetId: string
+): Promise<boolean> {
+  if (!ObjectId.isValid(assetId)) return false;
+  const { mediaAssets } = await getCollections();
+  const wsId = new ObjectId(workspaceId);
+  const doc = await mediaAssets.findOneAndDelete({
+    _id: new ObjectId(assetId),
+    workspaceId: wsId,
+  });
+  if (!doc) return false;
+
+  try {
+    const fullPath = path.join(
+      getMediaStorageDir(),
+      path.basename(doc.storageKey)
+    );
+    await fs.unlink(fullPath);
+  } catch {
+    // File already removed from disk
+  }
+  return true;
+}
+
+export function buildSignedMetaMediaUrl(
+  assetId: string,
+  requestOrigin?: string
+): { url: string; isPublicHttps: boolean } {
+  const origin = getPublicAppOrigin(requestOrigin);
+  const { exp, sig } = signMediaAccess(assetId, 7200);
+  const url = `${origin}/api/media/${assetId}/raw?exp=${exp}&sig=${encodeURIComponent(
+    sig
+  )}`;
+  const parsed = new URL(url);
+  const isLocal =
+    parsed.hostname === "localhost" ||
+    parsed.hostname === "127.0.0.1" ||
+    parsed.hostname === "0.0.0.0";
+  const isPublicHttps = parsed.protocol === "https:" && !isLocal;
+  return { url, isPublicHttps };
+}
+
+export async function resolveSignedMediaAsset(
+  assetId: string,
+  expStr: string | null,
+  sig: string | null
+): Promise<MediaAssetDoc | null> {
+  if (!ObjectId.isValid(assetId)) return null;
+  if (!verifyMediaAccess(assetId, expStr, sig)) return null;
+  const { mediaAssets } = await getCollections();
+  return mediaAssets.findOne({ _id: new ObjectId(assetId) });
+}
+
