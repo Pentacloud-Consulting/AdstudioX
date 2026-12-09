@@ -22,6 +22,10 @@ import SideBar, {
   DashboardNavId,
 } from "@/Frontend/DashBoard/Components/Side Bar";
 import TopBar from "@/Frontend/DashBoard/Components/Top Bar";
+import { AWSPage } from "@/Frontend/DashBoard/Storage/AWS";
+import { GCPPage } from "@/Frontend/DashBoard/Storage/GCP";
+import { GoogleDrivePage } from "@/Frontend/DashBoard/Storage/Google Drive";
+import { MongoDBPage } from "@/Frontend/DashBoard/Storage/MongoDB";
 
 interface SessionUser {
   email: string;
@@ -138,21 +142,6 @@ const STORAGE_META: Record<
   string,
   { title: string; fields: string[]; hint: string }
 > = {
-  mongodb: {
-    title: "MongoDB Connector",
-    fields: ["Connection URI (mongodb+srv://...)", "Database Name"],
-    hint: "Writes post drafts, sentiment scores, and aggregated reports directly to your cluster.",
-  },
-  aws: {
-    title: "AWS S3 & DynamoDB Connector",
-    fields: ["S3 Bucket Name", "AWS Region", "IAM Access Key ID"],
-    hint: "Routes media binaries to S3 and structured workspace JSON records to DynamoDB.",
-  },
-  gcp: {
-    title: "GCP Cloud Storage & Firestore",
-    fields: ["GCP Project ID", "Storage Bucket Name"],
-    hint: "Stores campaign assets in GCS and workspace documents in Firestore with zero retention.",
-  },
   "google-drive": {
     title: "Google Drive Connector",
     fields: ["Shared Drive Folder ID", "Workspace Account"],
@@ -173,11 +162,16 @@ export default function OverAll() {
     fb: true,
     instagram: true,
     linkedin: true,
-    mongodb: true,
   });
 
   // Verify admin session on load; redirect to /login if unauthenticated
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("tab") === "google-drive") {
+        setActiveNav("google-drive");
+      }
+    }
     let active = true;
     fetch("/api/auth/session")
       .then(async (res) => {
@@ -226,7 +220,6 @@ export default function OverAll() {
 
   const activePoint = ACTIVITY_SERIES[hoveredBarIdx] ?? ACTIVITY_SERIES[7];
   const isChannelView = activeNav in CHANNEL_META;
-  const isStorageView = activeNav in STORAGE_META;
 
   const filteredBreakdown = CHANNEL_BREAKDOWN.filter((c) =>
     c.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
@@ -643,79 +636,31 @@ export default function OverAll() {
           )}
 
           {/* ============================================================
-              VIEW 3: BYOS STORAGE CONNECTOR PANEL (MongoDB / AWS / GCP / Drive)
+              VIEW 3A: REAL BYOS MONGODB CONNECTOR MODULE
              ============================================================ */}
-          {isStorageView && (
-            <div className="space-y-6">
-              <button
-                type="button"
-                onClick={() => setActiveNav("dashboard")}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-stone-500 hover:text-[#EA580C] transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Dashboard</span>
-              </button>
+          {activeNav === "mongodb" && (
+            <MongoDBPage onBack={() => setActiveNav("dashboard")} />
+          )}
 
-              <div className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)]">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-orange-100">
-                  <div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9F4] border border-orange-200 text-[11px] font-semibold text-[#EA580C] mb-3">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Zero-Retention BYOS Connector</span>
-                    </span>
-                    <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
-                      {STORAGE_META[activeNav].title}
-                    </h1>
-                    <p className="text-sm text-stone-500 mt-1 max-w-2xl">
-                      {STORAGE_META[activeNav].hint}
-                    </p>
-                  </div>
+          {/* ============================================================
+              VIEW 3B: REAL BYOS AWS S3 CONNECTOR MODULE
+             ============================================================ */}
+          {activeNav === "aws" && (
+            <AWSPage onBack={() => setActiveNav("dashboard")} />
+          )}
 
-                  <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#FFF9F4] border border-orange-200 text-xs font-semibold text-[#EA580C]">
-                    <Database className="w-3.5 h-3.5" />
-                    <span>
-                      {connectedMap[activeNav] ? "Active Vault Link" : "Ready to Configure"}
-                    </span>
-                  </span>
-                </div>
+          {/* ============================================================
+              VIEW 3C: REAL BYOS GCP GCS CONNECTOR MODULE
+             ============================================================ */}
+          {activeNav === "gcp" && (
+            <GCPPage onBack={() => setActiveNav("dashboard")} />
+          )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-6">
-                  {STORAGE_META[activeNav].fields.map((field) => (
-                    <div key={field}>
-                      <label className="block text-xs font-semibold text-[#141210] mb-1.5">
-                        {field}
-                      </label>
-                      <input
-                        type="text"
-                        placeholder={`Enter ${field.toLowerCase()}`}
-                        className="w-full rounded-xl bg-[#FFFBF7] border border-orange-200/80 focus:border-[#EA580C] focus:bg-white px-4 py-2.5 text-sm text-[#141210] placeholder:text-stone-400 outline-none transition-all"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-6 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConnectedMap((prev) => ({ ...prev, [activeNav]: true }))
-                    }
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
-                  >
-                    Save Encrypted Connector
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setConnectedMap((prev) => ({ ...prev, [activeNav]: false }))
-                    }
-                    className="px-4 py-2.5 rounded-xl bg-white border border-orange-200 text-xs font-medium text-stone-600 hover:text-red-600 cursor-pointer"
-                  >
-                    Disconnect
-                  </button>
-                </div>
-              </div>
-            </div>
+          {/* ============================================================
+              VIEW 3D: REAL BYOS GOOGLE DRIVE CONNECTOR MODULE
+             ============================================================ */}
+          {activeNav === "google-drive" && (
+            <GoogleDrivePage onBack={() => setActiveNav("dashboard")} />
           )}
         </main>
       </div>

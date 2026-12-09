@@ -33,7 +33,8 @@ export default function FontStyle({
 }: FontStyleProps) {
   return (
     <div
-      className={`${plusJakartaSans.variable} ${plusJakartaSans.className} font-sans antialiased ${className}`}
+      style={{ fontFamily: plusJakartaSans.style.fontFamily }}
+      className={`${plusJakartaSans.variable} ${plusJakartaSans.className} antialiased [&_code]:[font-family:inherit] [&_code]:!text-stone-800 [&_code]:font-medium ${className}`}
     >
       {children}
     </div>

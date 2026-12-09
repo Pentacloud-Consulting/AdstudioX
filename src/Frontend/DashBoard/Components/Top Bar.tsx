@@ -133,7 +133,9 @@ export default function TopBar({
             <Search className="w-3.5 h-3.5 text-stone-400 pointer-events-none absolute left-3" />
             <input
               ref={searchInputRef}
-              type="text"
+              type="search"
+              name="dashboard-search"
+              autoComplete="off"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search channels, metrics..."
