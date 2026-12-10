@@ -6,6 +6,7 @@ import type { ConnectorPublicMetadata, ConnectorStatus } from "../types/mongodb.
 
 export function useConnectionStatus() {
   const [connector, setConnector] = useState<ConnectorPublicMetadata | null>(null);
+  const [savedUri, setSavedUri] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -21,6 +22,7 @@ export function useConnectionStatus() {
     try {
       const res = await fetchConnectorStatus(forceRefresh);
       setConnector(res.connector);
+      setSavedUri(res.savedUri ?? null);
       return res.connector;
     } catch (err) {
       const message =
@@ -42,6 +44,8 @@ export function useConnectionStatus() {
   return {
     connector,
     setConnector,
+    savedUri,
+    setSavedUri,
     status,
     loading,
     refreshing,

@@ -57,7 +57,9 @@ export default function ConnectionActions({
           disabled={busy || !canSave}
           aria-busy={saving}
           title={
-            !canSave
+            isConfigured
+              ? "Connector is saved & locked. Disconnect first to configure a new cluster."
+              : !canSave
               ? "Run Verify Connection on your URI first to enable saving"
               : "Encrypt with AES-256-GCM and save connector"
           }

@@ -1,10 +1,14 @@
+import fs from "fs";
 import { Db, MongoClient } from "mongodb";
 import { getMongoConfig } from "@/Backend/Config/env";
+import { LOCAL_VAULT_FILE_PATH } from "@/Backend/Storage/MongoDB/config/constants";
+import { decryptConnectionUri } from "@/Backend/Storage/MongoDB/services/encryption.service";
+import type { ConnectorRecord } from "@/Backend/Storage/MongoDB/types/mongodb.types";
 
 export class DatabaseConfigurationError extends Error {
   readonly statusCode = 503;
   constructor(
-    message = "MONGODB_URI is not configured. Set MONGODB_URI in your environment variables."
+    message = "MONGODB_URI is not configured and no BYOS MongoDB connector is active."
   ) {
     super(message);
     this.name = "DatabaseConfigurationError";
@@ -14,6 +18,7 @@ export class DatabaseConfigurationError extends Error {
 interface GlobalMongoCache {
   client?: MongoClient;
   clientPromise?: Promise<MongoClient>;
+  activeUri?: string;
   indexesReadyForDb?: string;
 }
 
@@ -28,19 +33,61 @@ function getCache(): GlobalMongoCache {
   return globalForMongo.__adstudioxMongo;
 }
 
+function resolveEffectiveMongoConfig(): { uri: string | null; dbName: string } {
+  const envConfig = getMongoConfig();
+  if (envConfig.uri) {
+    return envConfig;
+  }
+
+  // Bridge to BYOS Storage Vault: use the connected MongoDB connector when MONGODB_URI env is unset
+  try {
+    if (!fs.existsSync(LOCAL_VAULT_FILE_PATH)) {
+      return envConfig;
+    }
+    const raw = fs.readFileSync(LOCAL_VAULT_FILE_PATH, "utf8");
+    const parsed = JSON.parse(raw) as {
+      connectors?: Record<string, ConnectorRecord>;
+    };
+    const records = Object.values(parsed.connectors ?? {}).filter(
+      (rec) => rec && rec.status !== "disconnected" && rec.encryptedUri
+    );
+    if (records.length === 0) {
+      return envConfig;
+    }
+    records.sort(
+      (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+    );
+    const active = records[0];
+    const uri = decryptConnectionUri(active.encryptedUri);
+    return {
+      uri,
+      dbName: active.dbName || envConfig.dbName,
+    };
+  } catch {
+    return envConfig;
+  }
+}
+
 export function isMongoConfigured(): boolean {
-  return Boolean(getMongoConfig().uri);
+  return Boolean(resolveEffectiveMongoConfig().uri);
 }
 
 export async function getMongoClient(): Promise<MongoClient> {
-  const { uri } = getMongoConfig();
+  const { uri } = resolveEffectiveMongoConfig();
   if (!uri) {
     throw new DatabaseConfigurationError();
   }
 
   const cache = getCache();
-  if (cache.client) {
+  if (cache.client && cache.activeUri === uri) {
     return cache.client;
+  }
+
+  if (cache.client && cache.activeUri !== uri) {
+    await cache.client.close().catch(() => {});
+    cache.client = undefined;
+    cache.clientPromise = undefined;
+    cache.indexesReadyForDb = undefined;
   }
 
   if (!cache.clientPromise) {
@@ -48,6 +95,7 @@ export async function getMongoClient(): Promise<MongoClient> {
       maxPoolSize: 10,
       serverSelectionTimeoutMS: 8000,
     });
+    cache.activeUri = uri;
     cache.clientPromise = client.connect().then((connected) => {
       cache.client = connected;
       return connected;
@@ -149,7 +197,7 @@ async function ensureIndexes(db: Db): Promise<void> {
 }
 
 export async function getDb(): Promise<Db> {
-  const { dbName } = getMongoConfig();
+  const { dbName } = resolveEffectiveMongoConfig();
   const client = await getMongoClient();
   const db = client.db(dbName);
   await ensureIndexes(db);

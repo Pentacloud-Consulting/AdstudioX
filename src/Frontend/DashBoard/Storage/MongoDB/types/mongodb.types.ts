@@ -62,6 +62,7 @@ export interface StatusResponse {
   ok: true;
   connected: boolean;
   connector: ConnectorPublicMetadata | null;
+  savedUri?: string | null;
 }
 
 export interface TestResponse {
@@ -74,6 +75,7 @@ export interface ConnectResponse {
   ok: true;
   connector: ConnectorPublicMetadata;
   latencyMs: number;
+  savedUri?: string | null;
 }
 
 export interface CollectionsResponse {

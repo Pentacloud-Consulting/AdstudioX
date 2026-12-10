@@ -44,6 +44,8 @@ export function useMongoConnector() {
   const {
     connector,
     setConnector,
+    savedUri,
+    setSavedUri,
     status,
     loading: statusLoading,
     refreshing: statusRefreshing,
@@ -52,7 +54,7 @@ export function useMongoConnector() {
     reloadStatus,
   } = useConnectionStatus();
 
-  // Connection form state (saved URI is NEVER loaded back from backend)
+  // Connection form state
   const [uri, setUri] = useState("");
   const [dbName, setDbName] = useState("");
   const [showUri, setShowUri] = useState(false);
@@ -122,20 +124,27 @@ export function useMongoConnector() {
     }
   }, []);
 
-  // Sync dbName, collectionMapping, and writeSettings when connector metadata loads
+  // Sync collectionMapping and writeSettings when connector metadata loads
   useEffect(() => {
+    let active = true;
     if (connector) {
-      setDbName((prev) => (prev ? prev : connector.dbName));
-      setCollectionMapping(connector.collectionMapping);
-      setWriteSettings(connector.writeSettings);
+      Promise.resolve().then(() => {
+        if (!active) return;
+        setCollectionMapping(connector.collectionMapping);
+        setWriteSettings(connector.writeSettings);
+      });
     } else {
       fetchCollectionSettings()
         .then((res) => {
+          if (!active) return;
           setCollectionMapping(res.collectionMapping);
           setWriteSettings(res.writeSettings);
         })
         .catch(() => {});
     }
+    return () => {
+      active = false;
+    };
   }, [connector]);
 
   useEffect(() => {
@@ -143,6 +152,7 @@ export function useMongoConnector() {
   }, [loadLogs]);
 
   const handleUriChange = (value: string) => {
+    if (connector) return;
     setUri(value);
     setTestPassedFor(null);
     if (formErrors.uri) {
@@ -151,6 +161,7 @@ export function useMongoConnector() {
   };
 
   const handleDbNameChange = (value: string) => {
+    if (connector) return;
     setDbName(value);
     setTestPassedFor(null);
     if (formErrors.dbName) {
@@ -159,7 +170,8 @@ export function useMongoConnector() {
   };
 
   const handleTestConnection = async () => {
-    const hasEnteredUri = uri.trim().length > 0;
+    const isAlreadyConfigured = Boolean(connector);
+    const hasEnteredUri = !isAlreadyConfigured && uri.trim().length > 0;
 
     if (hasEnteredUri) {
       const parsed = connectionFormSchema.safeParse({ uri, dbName });
@@ -194,7 +206,7 @@ export function useMongoConnector() {
     try {
       const res = await testMongoConnection({
         uri: hasEnteredUri ? uri.trim() : undefined,
-        dbName: (dbName || connector?.dbName || "").trim(),
+        dbName: (connector?.dbName || dbName || "").trim(),
       });
 
       if (hasEnteredUri) {
@@ -211,7 +223,7 @@ export function useMongoConnector() {
         message: `Cluster ${res.maskedHost} responded in ${res.latencyMs} ms.`,
       });
 
-      if (!hasEnteredUri && connector) {
+      if (isAlreadyConfigured) {
         await reloadStatus();
       }
       await loadLogs(1);
@@ -224,7 +236,7 @@ export function useMongoConnector() {
         title: "Connection Check Failed",
         message,
       });
-      if (!hasEnteredUri && connector) {
+      if (isAlreadyConfigured) {
         await reloadStatus();
       }
       await loadLogs(1);
@@ -234,12 +246,14 @@ export function useMongoConnector() {
   };
 
   const canSave =
+    !connector &&
     Boolean(testPassedFor) &&
     uri.trim().length > 0 &&
     testPassedFor?.uri === uri.trim() &&
     testPassedFor?.dbName === dbName.trim();
 
   const handleSaveConnector = async () => {
+    if (connector) return;
     const parsed = connectionFormSchema.safeParse({ uri, dbName });
     if (!parsed.success) {
       const nextErrors: ConnectionFormErrors = {};
@@ -268,10 +282,11 @@ export function useMongoConnector() {
         dbName: parsed.data.dbName,
         collectionMapping,
       });
+      const persistedUri = res.savedUri ?? parsed.data.uri;
       setConnector(res.connector);
-      // Immediately clear plaintext URI from client memory after encrypted save
-      setUri("");
-      setShowUri(false);
+      setSavedUri(persistedUri);
+      setUri(persistedUri);
+      setDbName(res.connector.dbName);
       setTestPassedFor(null);
 
       pushToast({
@@ -297,8 +312,10 @@ export function useMongoConnector() {
     try {
       await disconnectMongoConnector();
       setConnector(null);
+      setSavedUri(null);
       setUri("");
       setDbName("");
+      setShowUri(false);
       setTestPassedFor(null);
       setCollectionMapping(DEFAULT_MAPPING);
       setWriteSettings(DEFAULT_WRITE_SETTINGS);
@@ -410,8 +427,8 @@ export function useMongoConnector() {
       await loadLogs(logsPage);
     },
 
-    uri,
-    dbName,
+    uri: connector ? (savedUri ?? uri) : uri,
+    dbName: connector ? connector.dbName : dbName,
     showUri,
     formErrors,
     setShowUri,

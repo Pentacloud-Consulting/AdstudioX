@@ -321,10 +321,16 @@ export default function ConnectionForm({
             <div className="relative">
               <input
                 id="aws-secret-access-key"
-                type={showSecretKey ? "text" : "password"}
-                autoComplete="new-password"
+                name="aws-secret-field"
+                type="text"
+                autoComplete="off"
                 data-lpignore="true"
                 spellCheck={false}
+                style={
+                  showSecretKey
+                    ? undefined
+                    : ({ WebkitTextSecurity: "disc" } as React.CSSProperties)
+                }
                 disabled={disabled}
                 value={secretAccessKey}
                 onChange={(e) => onSecretAccessKeyChange(e.target.value)}

@@ -40,28 +40,43 @@ export default function ConnectionForm({
         <div>
           <label
             htmlFor="mongodb-connection-uri"
-            className="block text-xs font-semibold text-[#141210] mb-1.5"
+            className="flex items-center gap-2 text-xs font-semibold text-[#141210] mb-1.5"
           >
-            Connection URI (mongodb+srv://...)
+            <span>Connection URI (mongodb+srv://...)</span>
+            {isConfigured && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 border border-stone-200 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                <Lock className="w-2.5 h-2.5 text-[#EA580C]" />
+                <span>Locked</span>
+              </span>
+            )}
           </label>
           <div className="relative">
             <input
               id="mongodb-connection-uri"
-              name="connectionUri"
-              type={showUri ? "text" : "password"}
-              autoComplete="new-password"
+              name="mongodb-uri-field"
+              type="text"
+              autoComplete="off"
               data-lpignore="true"
               spellCheck={false}
+              readOnly={isConfigured}
+              style={
+                showUri
+                  ? undefined
+                  : ({ WebkitTextSecurity: "disc" } as React.CSSProperties)
+              }
               disabled={disabled}
               value={uri}
               onChange={(e) => onUriChange(e.target.value)}
               placeholder={uriPlaceholder}
+              aria-readonly={isConfigured}
               aria-invalid={Boolean(errors.uri)}
               aria-describedby={errors.uri ? "mongodb-uri-error" : "mongodb-uri-help"}
-              className={`w-full rounded-xl bg-[#FFFBF7] border px-4 py-2.5 pr-11 text-sm text-[#141210] placeholder:text-stone-400 outline-none transition-all disabled:opacity-60 ${
+              className={`w-full rounded-xl border px-4 py-2.5 pr-11 text-sm placeholder:text-stone-400 outline-none transition-all disabled:opacity-60 ${
                 errors.uri
-                  ? "border-red-400 focus:border-red-500 focus:bg-white"
-                  : "border-orange-200/80 focus:border-[#EA580C] focus:bg-white"
+                  ? "bg-[#FFFBF7] text-[#141210] border-red-400 focus:border-red-500 focus:bg-white"
+                  : isConfigured
+                  ? "bg-stone-100/80 border-stone-200 text-stone-700 cursor-not-allowed select-all"
+                  : "bg-[#FFFBF7] text-[#141210] border-orange-200/80 focus:border-[#EA580C] focus:bg-white"
               }`}
             />
             <button
@@ -94,7 +109,7 @@ export default function ConnectionForm({
               <Lock className="w-3 h-3 text-[#EA580C]/70 shrink-0" />
               <span>
                 {isConfigured
-                  ? "Saved URI is masked & encrypted with AES-256-GCM. Enter a new URI only to rotate."
+                  ? "Encrypted with AES-256-GCM in vault. Click the eye icon to view or Disconnect to change."
                   : "Encrypted in memory with AES-256-GCM before storage."}
               </span>
             </p>
@@ -105,9 +120,15 @@ export default function ConnectionForm({
         <div>
           <label
             htmlFor="mongodb-database-name"
-            className="block text-xs font-semibold text-[#141210] mb-1.5"
+            className="flex items-center gap-2 text-xs font-semibold text-[#141210] mb-1.5"
           >
-            Database Name
+            <span>Database Name</span>
+            {isConfigured && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 border border-stone-200 px-2 py-0.5 text-[10px] font-medium text-stone-600">
+                <Lock className="w-2.5 h-2.5 text-[#EA580C]" />
+                <span>Locked</span>
+              </span>
+            )}
           </label>
           <input
             id="mongodb-database-name"
@@ -115,16 +136,20 @@ export default function ConnectionForm({
             type="text"
             autoComplete="off"
             spellCheck={false}
+            readOnly={isConfigured}
             disabled={disabled}
             value={dbName}
             onChange={(e) => onDbNameChange(e.target.value)}
             placeholder="Enter database name"
+            aria-readonly={isConfigured}
             aria-invalid={Boolean(errors.dbName)}
             aria-describedby={errors.dbName ? "mongodb-db-error" : undefined}
-            className={`w-full rounded-xl bg-[#FFFBF7] border px-4 py-2.5 text-sm text-[#141210] placeholder:text-stone-400 outline-none transition-all disabled:opacity-60 ${
+            className={`w-full rounded-xl border px-4 py-2.5 text-sm placeholder:text-stone-400 outline-none transition-all disabled:opacity-60 ${
               errors.dbName
-                ? "border-red-400 focus:border-red-500 focus:bg-white"
-                : "border-orange-200/80 focus:border-[#EA580C] focus:bg-white"
+                ? "bg-[#FFFBF7] text-[#141210] border-red-400 focus:border-red-500 focus:bg-white"
+                : isConfigured
+                ? "bg-stone-100/80 border-stone-200 text-stone-700 cursor-not-allowed select-all"
+                : "bg-[#FFFBF7] text-[#141210] border-orange-200/80 focus:border-[#EA580C] focus:bg-white"
             }`}
           />
           {errors.dbName ? (
@@ -137,7 +162,9 @@ export default function ConnectionForm({
             </p>
           ) : (
             <p className="text-[11px] text-stone-400 mt-1.5">
-              1-63 characters, no spaces or special symbols (/ \ . &quot; $).
+              {isConfigured
+                ? "Locked while connected. Disconnect to change database name."
+                : '1-63 characters, no spaces or special symbols (/ \\ . " $).'}
             </p>
           )}
         </div>

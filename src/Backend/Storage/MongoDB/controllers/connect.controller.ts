@@ -52,6 +52,7 @@ export async function connectController(request: Request): Promise<NextResponse>
       ok: true,
       connector,
       latencyMs: probe.latencyMs,
+      savedUri: uri,
     });
   } catch (err) {
     return toErrorResponse(err);
