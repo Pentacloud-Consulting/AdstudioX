@@ -93,7 +93,7 @@ export default function LinkedInAdsIntegration() {
             callbackUrl.searchParams.get("reason") || "unknown error";
           setErrorMessage(
             reason === "oauth_not_configured"
-              ? "LinkedIn OAuth is not configured. Set LINKEDIN_ADS_CLIENT_ID and LINKEDIN_ADS_CLIENT_SECRET to valid LinkedIn app credentials, then restart the dev server."
+              ? "LinkedIn OAuth is not configured for this deployment. Set LINKEDIN_ADS_CLIENT_ID and LINKEDIN_ADS_CLIENT_SECRET to valid LinkedIn app credentials in the deployment environment, then redeploy (or restart the local dev server)."
               : `LinkedIn connection failed (${reason}).`
           );
         }
