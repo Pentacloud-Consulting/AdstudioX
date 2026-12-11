@@ -27,6 +27,7 @@ import { GCPPage } from "@/Frontend/DashBoard/Storage/GCP";
 import { GoogleDrivePage } from "@/Frontend/DashBoard/Storage/Google Drive";
 import { MongoDBPage } from "@/Frontend/DashBoard/Storage/MongoDB";
 import MetaIntegrationHub from "@/Frontend/DashBoard/Components/MetaIntegrationHub";
+import LinkedInAdsIntegration from "@/Frontend/DashBoard/Components/LinkedInAdsIntegration";
 
 interface SessionUser {
   email: string;
@@ -114,10 +115,10 @@ const CHANNEL_META: Record<
       "Schedule carousel drops and Reels, pull viewer retention insights, and monitor post comments.",
   },
   linkedin: {
-    title: "LinkedIn Pages & Campaign Manager",
-    apiNote: "LinkedIn /rest API",
+    title: "LinkedIn Campaign Manager",
+    apiNote: "LinkedIn Advertising API",
     description:
-      "Publish company posts, sync matched CRM audiences, and track organization share statistics.",
+      "Manage advertising accounts, build Matched Audiences, and export campaign analytics.",
   },
   tiktok: {
     title: "TikTok Creator & Business",
@@ -182,17 +183,10 @@ export default function OverAll() {
   const [connectedMap, setConnectedMap] = useState<Record<string, boolean>>({
     fb: true,
     instagram: true,
-    linkedin: true,
   });
 
   // Verify admin session on load; redirect to /login if unauthenticated
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get("tab") === "google-drive") {
-        setActiveNav("google-drive");
-      }
-    }
     let active = true;
     fetch("/api/auth/session")
       .then(async (res) => {
@@ -667,6 +661,8 @@ export default function OverAll() {
                   onChangeSubTab={(tab) => setActiveNav(tab)}
                   onMetaConnectionChange={handleMetaConnectionChange}
                 />
+              ) : activeNav === "linkedin" ? (
+                <LinkedInAdsIntegration />
               ) : (
                 <div className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)]">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-orange-100">
