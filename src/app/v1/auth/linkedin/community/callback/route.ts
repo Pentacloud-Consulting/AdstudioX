@@ -1,3 +1,4 @@
+import { getRequestOrigin } from "@/Backend/Config/env";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { encryptToken } from "@/Backend/lib/crypto/tokens";
@@ -20,7 +21,7 @@ function redirectToDashboard(
   status: "community_connected" | "community_error",
   reason?: string
 ): NextResponse {
-  const target = new URL("/dashboard", request.url);
+  const target = new URL("/dashboard", getRequestOrigin(request));
   target.searchParams.set("linkedin", status);
   if (reason) {
     target.searchParams.set("reason", reason);
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
   const clientId = await getAuthenticatedClientId();
   if (!clientId) {
     return NextResponse.redirect(
-      new URL("/login?error=session_required", request.url)
+      new URL("/login?error=session_required", getRequestOrigin(request))
     );
   }
 
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
   let config;
   let apiVersion: string;
   try {
-    config = getLinkedInAppConfig("community", new URL(request.url).origin);
+    config = getLinkedInAppConfig("community", getRequestOrigin(request));
     apiVersion = requireLinkedInApiVersion(config);
   } catch (err) {
     console.error(

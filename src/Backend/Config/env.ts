@@ -47,6 +47,37 @@ export function getMediaStorageDir(): string {
   return path.join(process.cwd(), ".adstudiox-storage", "media");
 }
 
+export function getRequestOrigin(request: Request): string {
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim();
+  const host =
+    forwardedHost || request.headers.get("host")?.trim() || "";
+
+  if (
+    host &&
+    !host.startsWith("127.0.0.1") &&
+    !host.startsWith("localhost:3080")
+  ) {
+    const isLocalHost =
+      host.startsWith("localhost") || host.startsWith("127.0.0.1");
+    const forwardedProto = request.headers
+      .get("x-forwarded-proto")
+      ?.split(",")[0]
+      ?.trim();
+    const proto = forwardedProto || (isLocalHost ? "http" : "https");
+    return `${proto}://${host}`;
+  }
+
+  const configured = process.env.APP_PUBLIC_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+
+  return new URL(request.url).origin;
+}
+
 export function getPublicAppOrigin(requestOrigin?: string): string {
   if (requestOrigin && /^https?:\/\//i.test(requestOrigin.trim())) {
     return requestOrigin.trim().replace(/\/+$/, "");

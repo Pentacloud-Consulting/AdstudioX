@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRequestOrigin } from "@/Backend/Config/env";
 import { DRIVE_DASHBOARD_RETURN_PATH } from "../config/constants";
 import { recordDriveAuditEvent } from "../models/connector.model";
 import {
@@ -14,7 +15,7 @@ export async function callbackController(
   request: Request
 ): Promise<NextResponse> {
   const url = new URL(request.url);
-  const origin = url.origin;
+  const origin = getRequestOrigin(request);
   let orgIdForAudit: string | null = null;
 
   try {

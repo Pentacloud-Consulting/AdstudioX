@@ -7,6 +7,7 @@ import {
   LINKEDIN_STATE_TTL_SECONDS,
 } from "@/Backend/lib/linkedin/auth";
 import { buildLinkedInAuthorizationUrl } from "@/Backend/lib/linkedin/client";
+import { getRequestOrigin } from "@/Backend/Config/env";
 import { getLinkedInAppConfig } from "@/Backend/lib/linkedin/config";
 
 export async function GET(request: Request) {
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const requestOrigin = new URL(request.url).origin;
+    const requestOrigin = getRequestOrigin(request);
     const config = getLinkedInAppConfig("ads", requestOrigin);
     const state = crypto.randomBytes(32).toString("base64url");
     const authUrl = buildLinkedInAuthorizationUrl(config, state);
@@ -39,7 +40,7 @@ export async function GET(request: Request) {
       "[linkedin-ads] Failed to initialize OAuth connect:",
       err instanceof Error ? err.name : "unknown"
     );
-    const target = new URL("/dashboard?tab=linkedin", request.url);
+    const target = new URL("/dashboard?tab=linkedin", getRequestOrigin(request));
     target.searchParams.set("linkedin", "error");
     target.searchParams.set("reason", "oauth_not_configured");
     return NextResponse.redirect(target);

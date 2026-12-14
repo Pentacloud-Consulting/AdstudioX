@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getRequestOrigin } from "@/Backend/Config/env";
 import {
   buildGoogleAuthUrl,
   enforceDriveRateLimit,
@@ -13,7 +14,7 @@ export async function authUrlController(
     const auth = await requireAuthenticatedOrg();
     enforceDriveRateLimit(auth.orgId, "auth");
 
-    const requestOrigin = request ? new URL(request.url).origin : undefined;
+    const requestOrigin = request ? getRequestOrigin(request) : undefined;
     const url = await buildGoogleAuthUrl(auth.orgId, requestOrigin);
     return NextResponse.json({ ok: true, url });
   } catch (err) {

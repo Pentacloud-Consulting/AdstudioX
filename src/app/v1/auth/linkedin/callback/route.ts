@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { getRequestOrigin } from "@/Backend/Config/env";
 import { encryptToken } from "@/Backend/lib/crypto/tokens";
 import {
   getAuthenticatedClientId,
@@ -20,7 +21,7 @@ function redirectToDashboard(
   reason?: string,
   detail?: string
 ): NextResponse {
-  const target = new URL("/dashboard?tab=linkedin", request.url);
+  const target = new URL("/dashboard?tab=linkedin", getRequestOrigin(request));
   target.searchParams.set("linkedin", status);
   if (reason) {
     target.searchParams.set("reason", reason);
@@ -43,7 +44,9 @@ function redirectToDashboard(
 export async function GET(request: Request) {
   const clientId = await getAuthenticatedClientId();
   if (!clientId) {
-    return NextResponse.redirect(new URL("/login?error=session_required", request.url));
+    return NextResponse.redirect(
+      new URL("/login?error=session_required", getRequestOrigin(request))
+    );
   }
 
   const url = new URL(request.url);
@@ -68,7 +71,7 @@ export async function GET(request: Request) {
   let config;
   let apiVersion: string;
   try {
-    config = getLinkedInAppConfig("ads", new URL(request.url).origin);
+    config = getLinkedInAppConfig("ads", getRequestOrigin(request));
     apiVersion = requireLinkedInApiVersion(config);
   } catch (err) {
     console.error(

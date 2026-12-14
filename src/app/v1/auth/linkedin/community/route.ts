@@ -1,3 +1,4 @@
+import { getRequestOrigin } from "@/Backend/Config/env";
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 import {
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const config = getLinkedInAppConfig("community", new URL(request.url).origin);
+    const config = getLinkedInAppConfig("community", getRequestOrigin(request));
     const state = crypto.randomBytes(32).toString("base64url");
     const authUrl = buildLinkedInAuthorizationUrl(config, state);
 
