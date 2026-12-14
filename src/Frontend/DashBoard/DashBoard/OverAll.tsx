@@ -4,7 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
-  ArrowLeft,
   ArrowUpRight,
   BarChart3,
   Calendar,
@@ -642,15 +641,6 @@ export default function OverAll() {
              ============================================================ */}
           {isChannelView && (
             <div className="space-y-6">
-              <button
-                type="button"
-                onClick={() => setActiveNav("dashboard")}
-                className="inline-flex items-center gap-2 text-xs font-semibold text-stone-500 hover:text-[#EA580C] transition-colors cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Dashboard</span>
-              </button>
-
               {isMetaView ? (
                 <MetaIntegrationHub
                   activeSubTab={

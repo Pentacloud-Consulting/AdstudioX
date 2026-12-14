@@ -9,7 +9,6 @@ import {
   Menu,
   MessageCircle,
   Search,
-  Sparkles,
 } from "lucide-react";
 
 interface LiveInboxAlert {
@@ -306,8 +305,7 @@ export default function TopBar({
             {profileOpen && (
               <div className="absolute right-0 mt-2 w-56 rounded-2xl bg-white border border-orange-200/85 shadow-[0_20px_50px_-16px_rgba(234,88,12,0.2)] p-2 z-40">
                 <div className="px-3 py-2 border-b border-orange-100 mb-1">
-                  <span className="flex items-center gap-1.5 text-xs font-semibold text-[#141210]">
-                    <Sparkles className="w-3 h-3 text-[#EA580C]" />
+                  <span className="block text-xs font-semibold text-[#141210]">
                     {userName}
                   </span>
                   <span className="block text-[11px] text-stone-500 truncate mt-0.5">
