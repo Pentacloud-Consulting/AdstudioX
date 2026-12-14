@@ -212,7 +212,18 @@ export async function requireWorkspaceSession(): Promise<AuthenticatedWorkspaceC
       workspaceId: new ObjectId(claims.workspaceId),
     });
     if (!membership) {
-      throw new ForbiddenError("Session workspace access revoked.");
+      // When switching to a client's BYOS MongoDB, the admin session cookie's
+      // previous workspaceId belongs to the prior DB; bootstrap/resolve default workspace.
+      if (claims.email.toLowerCase() === ADMIN_USER_PROFILE.email.toLowerCase()) {
+        const ensured = await ensureDefaultAdminWorkspace();
+        membership = await workspaceMembers.findOne({
+          userId: ensured.userId,
+          workspaceId: ensured.workspaceId,
+        });
+      }
+      if (!membership) {
+        throw new ForbiddenError("Session workspace access revoked.");
+      }
     }
   } else {
     membership = await workspaceMembers.findOne({ userId: user._id });

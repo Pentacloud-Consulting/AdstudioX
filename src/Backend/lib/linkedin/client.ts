@@ -183,7 +183,9 @@ export async function getAdAccounts(
     } catch {
       safeMessage = errText.slice(0, 120) || "unknown";
     }
-    console.error(`[linkedin-ads] ad_accounts_failed: status=${res.status}`);
+    console.error(
+      `[linkedin-ads] ad_accounts_failed: status=${res.status} message=${safeMessage}`
+    );
     throw new Error(
       `LinkedIn adAccounts request failed with HTTP ${res.status}: ${safeMessage}`
     );

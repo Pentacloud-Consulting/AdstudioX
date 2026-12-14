@@ -1,4 +1,5 @@
 import path from "path";
+import { getPublicAppOrigin } from "@/Backend/Config/env";
 import type { DrivePathMapping, DriveWritePipeline } from "../types/drive.types";
 
 export const DRIVE_REQUEST_TIMEOUT_MS = 8000;
@@ -61,6 +62,6 @@ export function getGoogleOAuthConfig(): {
     clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim() || "",
     redirectUri:
       process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() ||
-      "http://localhost:3000/api/storage/google-drive/callback",
+      `${getPublicAppOrigin()}/api/storage/google-drive/callback`,
   };
 }

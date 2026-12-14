@@ -56,6 +56,7 @@ export interface LinkedInConnectionRecord {
   refreshTokenExpiresAt: string | null;
   grantedScopes: string[];
   status: LinkedInConnectionStatus;
+  personUrn?: string | null;
 }
 
 export interface LinkedInAdAccountRecord {
@@ -80,6 +81,7 @@ export interface UpsertLinkedInConnectionInput {
   grantedScopes: string[];
   status?: LinkedInConnectionStatus;
   refreshedAt?: string | null;
+  personUrn?: string | null;
 }
 
 export interface SaveAdAccountInput {
@@ -88,6 +90,28 @@ export interface SaveAdAccountInput {
   name: string;
   status: string;
   currency: string;
+}
+
+export interface LinkedInOrganizationPageRecord {
+  id: string;
+  connectionId: string;
+  clientId: string;
+  organizationId: string;
+  urn: string;
+  name: string;
+  vanityName?: string | null;
+  logoUrl?: string | null;
+  role: string;
+  updatedAt: string;
+}
+
+export interface SaveOrganizationPageInput {
+  organizationId: string;
+  urn: string;
+  name: string;
+  vanityName?: string | null;
+  logoUrl?: string | null;
+  role: string;
 }
 
 export interface LinkedInStore {
@@ -126,12 +150,21 @@ export interface LinkedInStore {
     segmentId: string,
     delta: IncrementAudienceCountsInput
   ): Promise<LinkedInAudienceMetadataRecord | null>;
+  replaceOrganizationPagesForConnection(
+    connectionId: string,
+    clientId: string,
+    pages: SaveOrganizationPageInput[]
+  ): Promise<LinkedInOrganizationPageRecord[]>;
+  getOrganizationPagesByClient(
+    clientId: string
+  ): Promise<LinkedInOrganizationPageRecord[]>;
 }
 
 interface StoreFileData {
   connections: LinkedInConnectionRecord[];
   adAccounts: LinkedInAdAccountRecord[];
   audiences?: LinkedInAudienceMetadataRecord[];
+  organizationPages?: LinkedInOrganizationPageRecord[];
 }
 
 const DEFAULT_STORE_PATH = path.join(
@@ -151,10 +184,18 @@ export function createFileLinkedInStore(
         connections: Array.isArray(parsed.connections) ? parsed.connections : [],
         adAccounts: Array.isArray(parsed.adAccounts) ? parsed.adAccounts : [],
         audiences: Array.isArray(parsed.audiences) ? parsed.audiences : [],
+        organizationPages: Array.isArray(parsed.organizationPages)
+          ? parsed.organizationPages
+          : [],
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-        return { connections: [], adAccounts: [], audiences: [] };
+        return {
+          connections: [],
+          adAccounts: [],
+          audiences: [],
+          organizationPages: [],
+        };
       }
       throw err;
     }
@@ -188,6 +229,10 @@ export function createFileLinkedInStore(
           refreshTokenExpiresAt: input.refreshTokenExpiresAt,
           grantedScopes: input.grantedScopes,
           status: input.status ?? "connected",
+          personUrn:
+            input.personUrn !== undefined
+              ? input.personUrn
+              : existing.personUrn ?? null,
         };
         data.connections[idx] = updated;
         await writeData(data);
@@ -207,6 +252,7 @@ export function createFileLinkedInStore(
         refreshTokenExpiresAt: input.refreshTokenExpiresAt,
         grantedScopes: input.grantedScopes,
         status: input.status ?? "connected",
+        personUrn: input.personUrn ?? null,
       };
       data.connections.push(created);
       await writeData(data);
@@ -298,9 +344,14 @@ export function createFileLinkedInStore(
       data.adAccounts = data.adAccounts.filter(
         (a) => !matchingIds.has(a.connectionId)
       );
-      data.audiences = (data.audiences ?? []).filter(
-        (aud) => aud.clientId !== clientId
+      data.organizationPages = (data.organizationPages ?? []).filter(
+        (p) => !matchingIds.has(p.connectionId)
       );
+      if (appKey === "ads") {
+        data.audiences = (data.audiences ?? []).filter(
+          (aud) => aud.clientId !== clientId
+        );
+      }
 
       await writeData(data);
       return {
@@ -365,6 +416,40 @@ export function createFileLinkedInStore(
       data.audiences = audiences;
       await writeData(data);
       return target;
+    },
+
+    async replaceOrganizationPagesForConnection(connectionId, clientId, pages) {
+      const data = await readData();
+      const now = new Date().toISOString();
+      const existing = data.organizationPages ?? [];
+
+      const filtered = existing.filter(
+        (p) => p.connectionId !== connectionId
+      );
+
+      const nextPages: LinkedInOrganizationPageRecord[] = pages.map((page) => ({
+        id: crypto.randomUUID(),
+        connectionId,
+        clientId,
+        organizationId: page.organizationId,
+        urn: page.urn,
+        name: page.name,
+        vanityName: page.vanityName ?? null,
+        logoUrl: page.logoUrl ?? null,
+        role: page.role,
+        updatedAt: now,
+      }));
+
+      data.organizationPages = [...filtered, ...nextPages];
+      await writeData(data);
+      return nextPages;
+    },
+
+    async getOrganizationPagesByClient(clientId) {
+      const data = await readData();
+      return (data.organizationPages ?? []).filter(
+        (p) => p.clientId === clientId
+      );
     },
   };
 }

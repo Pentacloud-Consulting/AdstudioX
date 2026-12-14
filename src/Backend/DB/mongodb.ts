@@ -16,9 +16,7 @@ export class DatabaseConfigurationError extends Error {
 }
 
 interface GlobalMongoCache {
-  client?: MongoClient;
-  clientPromise?: Promise<MongoClient>;
-  activeUri?: string;
+  clientsByUri?: Map<string, Promise<MongoClient>>;
   indexesReadyForDb?: string;
 }
 
@@ -35,37 +33,35 @@ function getCache(): GlobalMongoCache {
 
 function resolveEffectiveMongoConfig(): { uri: string | null; dbName: string } {
   const envConfig = getMongoConfig();
-  if (envConfig.uri) {
-    return envConfig;
+
+  // Priority 1: Active BYOS Storage Vault MongoDB connector (zero-retention: client data goes to client's DB)
+  try {
+    if (fs.existsSync(LOCAL_VAULT_FILE_PATH)) {
+      const raw = fs.readFileSync(LOCAL_VAULT_FILE_PATH, "utf8");
+      const parsed = JSON.parse(raw) as {
+        connectors?: Record<string, ConnectorRecord>;
+      };
+      const records = Object.values(parsed.connectors ?? {}).filter(
+        (rec) => rec && rec.status !== "disconnected" && rec.encryptedUri
+      );
+      if (records.length > 0) {
+        records.sort(
+          (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
+        );
+        const active = records[0];
+        const uri = decryptConnectionUri(active.encryptedUri);
+        return {
+          uri,
+          dbName: active.dbName || envConfig.dbName,
+        };
+      }
+    }
+  } catch {
+    // Fall back to envConfig if vault read/decrypt fails
   }
 
-  // Bridge to BYOS Storage Vault: use the connected MongoDB connector when MONGODB_URI env is unset
-  try {
-    if (!fs.existsSync(LOCAL_VAULT_FILE_PATH)) {
-      return envConfig;
-    }
-    const raw = fs.readFileSync(LOCAL_VAULT_FILE_PATH, "utf8");
-    const parsed = JSON.parse(raw) as {
-      connectors?: Record<string, ConnectorRecord>;
-    };
-    const records = Object.values(parsed.connectors ?? {}).filter(
-      (rec) => rec && rec.status !== "disconnected" && rec.encryptedUri
-    );
-    if (records.length === 0) {
-      return envConfig;
-    }
-    records.sort(
-      (a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0)
-    );
-    const active = records[0];
-    const uri = decryptConnectionUri(active.encryptedUri);
-    return {
-      uri,
-      dbName: active.dbName || envConfig.dbName,
-    };
-  } catch {
-    return envConfig;
-  }
+  // Priority 2: Fallback to server MONGODB_URI when no BYOS MongoDB connector is active
+  return envConfig;
 }
 
 export function isMongoConfigured(): boolean {
@@ -79,35 +75,36 @@ export async function getMongoClient(): Promise<MongoClient> {
   }
 
   const cache = getCache();
-  if (cache.client && cache.activeUri === uri) {
-    return cache.client;
+  if (!cache.clientsByUri) {
+    cache.clientsByUri = new Map<string, Promise<MongoClient>>();
   }
 
-  if (cache.client && cache.activeUri !== uri) {
-    await cache.client.close().catch(() => {});
-    cache.client = undefined;
-    cache.clientPromise = undefined;
+  const existingPromise = cache.clientsByUri.get(uri);
+  if (existingPromise) {
+    try {
+      return await existingPromise;
+    } catch {
+      cache.clientsByUri.delete(uri);
+    }
+  }
+
+  const client = new MongoClient(uri, {
+    maxPoolSize: 10,
+    serverSelectionTimeoutMS: 8000,
+  });
+
+  client.on("close", () => {
+    cache.clientsByUri?.delete(uri);
     cache.indexesReadyForDb = undefined;
-  }
+  });
 
-  if (!cache.clientPromise) {
-    const client = new MongoClient(uri, {
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 8000,
-    });
-    cache.activeUri = uri;
-    cache.clientPromise = client.connect().then((connected) => {
-      cache.client = connected;
-      return connected;
-    });
-  }
-
-  try {
-    return await cache.clientPromise;
-  } catch (err) {
-    cache.clientPromise = undefined;
+  const connectPromise = client.connect().catch((err) => {
+    cache.clientsByUri?.delete(uri);
     throw err;
-  }
+  });
+
+  cache.clientsByUri.set(uri, connectPromise);
+  return connectPromise;
 }
 
 async function ensureIndexes(db: Db): Promise<void> {

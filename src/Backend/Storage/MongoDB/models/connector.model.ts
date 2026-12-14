@@ -35,7 +35,7 @@ export async function findConnectorByOrg(
     const doc = await db
       .collection<ConnectorRecord>(CONTROL_PLANE_COLLECTIONS.connectors)
       .findOne({ orgId }, { projection: { _id: 0 } });
-    return doc ?? null;
+    if (doc) return doc;
   }
 
   const store = await readLocalVaultFile<LocalMongoVaultStore>(
@@ -54,9 +54,9 @@ export async function upsertConnector(
     await db
       .collection<ConnectorRecord>(CONTROL_PLANE_COLLECTIONS.connectors)
       .updateOne({ orgId: record.orgId }, { $set: record }, { upsert: true });
-    return record;
   }
 
+  // Always mirror encrypted-only vault state locally so BYOS DB bridge resolves synchronously
   const store = await readLocalVaultFile<LocalMongoVaultStore>(
     LOCAL_VAULT_FILE_PATH,
     createEmptyStore
@@ -77,6 +77,7 @@ export async function updateConnectorHealth(
 ): Promise<ConnectorRecord | null> {
   const now = new Date().toISOString();
   const db = await getSharedControlPlaneDb();
+  let dbResult: ConnectorRecord | null = null;
   if (db) {
     const res = await db
       .collection<ConnectorRecord>(CONTROL_PLANE_COLLECTIONS.connectors)
@@ -93,7 +94,7 @@ export async function updateConnectorHealth(
         },
         { returnDocument: "after", projection: { _id: 0 } }
       );
-    return res ?? null;
+    dbResult = res ?? null;
   }
 
   const store = await readLocalVaultFile<LocalMongoVaultStore>(
@@ -101,7 +102,7 @@ export async function updateConnectorHealth(
     createEmptyStore
   );
   const existing = store.connectors[orgId];
-  if (!existing) return null;
+  if (!existing) return dbResult;
 
   const updated: ConnectorRecord = {
     ...existing,
@@ -113,7 +114,7 @@ export async function updateConnectorHealth(
   };
   store.connectors[orgId] = updated;
   await writeLocalVaultFile(LOCAL_VAULT_FILE_PATH, store);
-  return updated;
+  return dbResult ?? updated;
 }
 
 export async function updateConnectorSettings(
@@ -125,6 +126,7 @@ export async function updateConnectorSettings(
 ): Promise<ConnectorRecord | null> {
   const now = new Date().toISOString();
   const db = await getSharedControlPlaneDb();
+  let dbResult: ConnectorRecord | null = null;
   if (db) {
     const setFields: Partial<ConnectorRecord> = { updatedAt: now };
     if (patch.collectionMapping) setFields.collectionMapping = patch.collectionMapping;
@@ -137,7 +139,7 @@ export async function updateConnectorSettings(
         { $set: setFields },
         { returnDocument: "after", projection: { _id: 0 } }
       );
-    return res ?? null;
+    dbResult = res ?? null;
   }
 
   const store = await readLocalVaultFile<LocalMongoVaultStore>(
@@ -145,7 +147,7 @@ export async function updateConnectorSettings(
     createEmptyStore
   );
   const existing = store.connectors[orgId];
-  if (!existing) return null;
+  if (!existing) return dbResult;
 
   const updated: ConnectorRecord = {
     ...existing,
@@ -155,16 +157,17 @@ export async function updateConnectorSettings(
   };
   store.connectors[orgId] = updated;
   await writeLocalVaultFile(LOCAL_VAULT_FILE_PATH, store);
-  return updated;
+  return dbResult ?? updated;
 }
 
 export async function deleteConnectorByOrg(orgId: string): Promise<boolean> {
   const db = await getSharedControlPlaneDb();
+  let dbDeleted = false;
   if (db) {
     const result = await db
       .collection<ConnectorRecord>(CONTROL_PLANE_COLLECTIONS.connectors)
       .deleteOne({ orgId });
-    return result.deletedCount > 0;
+    dbDeleted = result.deletedCount > 0;
   }
 
   const store = await readLocalVaultFile<LocalMongoVaultStore>(
@@ -176,5 +179,5 @@ export async function deleteConnectorByOrg(orgId: string): Promise<boolean> {
     delete store.connectors[orgId];
     await writeLocalVaultFile(LOCAL_VAULT_FILE_PATH, store);
   }
-  return existed;
+  return dbDeleted || existed;
 }

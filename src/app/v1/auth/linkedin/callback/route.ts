@@ -17,12 +17,16 @@ import { linkedInStore } from "@/Backend/lib/linkedin/store";
 function redirectToDashboard(
   request: Request,
   status: "connected" | "error",
-  reason?: string
+  reason?: string,
+  detail?: string
 ): NextResponse {
   const target = new URL("/dashboard?tab=linkedin", request.url);
   target.searchParams.set("linkedin", status);
   if (reason) {
     target.searchParams.set("reason", reason);
+  }
+  if (detail) {
+    target.searchParams.set("detail", detail.slice(0, 200));
   }
 
   const response = NextResponse.redirect(target);
@@ -64,7 +68,7 @@ export async function GET(request: Request) {
   let config;
   let apiVersion: string;
   try {
-    config = getLinkedInAppConfig("ads");
+    config = getLinkedInAppConfig("ads", new URL(request.url).origin);
     apiVersion = requireLinkedInApiVersion(config);
   } catch (err) {
     console.error(
@@ -77,15 +81,19 @@ export async function GET(request: Request) {
   let tokenRes;
   try {
     tokenRes = await exchangeCodeForToken(config, code);
-  } catch {
-    return redirectToDashboard(request, "error", "token_exchange_failed");
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : undefined;
+    console.error("[linkedin-ads] token_exchange_failed:", detail || "unknown");
+    return redirectToDashboard(request, "error", "token_exchange_failed", detail);
   }
 
   let accounts: Awaited<ReturnType<typeof getAdAccounts>>;
   try {
     accounts = await getAdAccounts(tokenRes.accessToken, apiVersion);
-  } catch {
-    return redirectToDashboard(request, "error", "ad_accounts_failed");
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : undefined;
+    console.error("[linkedin-ads] ad_accounts_failed:", detail || "unknown");
+    return redirectToDashboard(request, "error", "ad_accounts_failed", detail);
   }
 
   let connectionId: string;

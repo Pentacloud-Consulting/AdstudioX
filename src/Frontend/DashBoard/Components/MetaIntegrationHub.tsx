@@ -1025,7 +1025,7 @@ export default function MetaIntegrationHub({
                 </div>
               )}
 
-              <form noValidate onSubmit={handleSaveAppSetup} className="space-y-5">
+              <form noValidate autoComplete="off" onSubmit={handleSaveAppSetup} className="space-y-5">
                 <div className="flex items-center gap-2 text-xs">
                   <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-[#EA580C] text-white text-[11px] font-bold shrink-0">
                     2
@@ -1052,8 +1052,12 @@ export default function MetaIntegrationHub({
                     </label>
                     <input
                       id="meta-app-id"
+                      name="meta-app-id-nofill"
                       type="text"
                       inputMode="numeric"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-form-type="other"
                       value={appIdInput}
                       onChange={(e) => {
                         setAppIdInput(e.target.value);
@@ -1097,7 +1101,16 @@ export default function MetaIntegrationHub({
                     <div className="relative">
                       <input
                         id="meta-app-secret"
-                        type={showSecret ? "text" : "password"}
+                        name="meta-app-secret-nofill"
+                        type="text"
+                        autoComplete="off"
+                        data-lpignore="true"
+                        data-form-type="other"
+                        style={
+                          showSecret
+                            ? undefined
+                            : ({ WebkitTextSecurity: "disc" } as React.CSSProperties)
+                        }
                         value={appSecretInput}
                         onChange={(e) => {
                           setAppSecretInput(e.target.value);
@@ -1147,8 +1160,12 @@ export default function MetaIntegrationHub({
                     </label>
                     <input
                       id="fb-config-id"
+                      name="fb-config-id-nofill"
                       type="text"
                       inputMode="numeric"
+                      autoComplete="off"
+                      data-lpignore="true"
+                      data-form-type="other"
                       value={fbConfigIdInput}
                       onChange={(e) => {
                         setFbConfigIdInput(e.target.value);
@@ -1224,7 +1241,11 @@ export default function MetaIntegrationHub({
                       </label>
                       <input
                         id="ig-app-id"
+                        name="ig-app-id-nofill"
                         type="text"
+                        autoComplete="off"
+                        data-lpignore="true"
+                        data-form-type="other"
                         value={igAppIdInput}
                         onChange={(e) => setIgAppIdInput(e.target.value)}
                         placeholder={
@@ -1242,7 +1263,14 @@ export default function MetaIntegrationHub({
                       </label>
                       <input
                         id="ig-app-secret"
-                        type="password"
+                        name="ig-app-secret-nofill"
+                        type="text"
+                        autoComplete="off"
+                        data-lpignore="true"
+                        data-form-type="other"
+                        style={
+                          { WebkitTextSecurity: "disc" } as React.CSSProperties
+                        }
                         value={igAppSecretInput}
                         onChange={(e) => setIgAppSecretInput(e.target.value)}
                         placeholder="Defaults to Meta App Secret"

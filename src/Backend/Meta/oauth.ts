@@ -260,9 +260,17 @@ async function requireWorkspaceMetaAppConfig(
       "Meta App setup is not configured for this workspace yet. Enter your Meta App ID and App Secret under Social Integrations -> Meta."
     );
   }
+  let decryptedAppSecret: string;
+  try {
+    decryptedAppSecret = decryptSecret(cfg.encryptedAppSecret);
+  } catch {
+    throw new Error(
+      "Saved Meta App Secret could not be decrypted (the encryption key changed). Click 'App Settings', re-enter your Meta App Secret, and click 'Save & Continue'."
+    );
+  }
   return {
     ...cfg,
-    decryptedAppSecret: decryptSecret(cfg.encryptedAppSecret),
+    decryptedAppSecret,
   };
 }
 
