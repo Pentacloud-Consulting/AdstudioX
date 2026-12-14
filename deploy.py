@@ -59,6 +59,11 @@ cd "{APP_DIR}"
 git fetch origin
 git reset --hard origin/main
 
+if [ "$(swapon --show | wc -l)" -eq 0 ] && [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile || true
+fi
+
+export NODE_OPTIONS="--max-old-space-size=3072"
 npm ci
 npm run build || npx next build --webpack
 

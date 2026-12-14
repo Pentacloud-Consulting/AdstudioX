@@ -34,22 +34,12 @@ function resolveLinkedInRedirectUri(
   callbackPath: string,
   requestOrigin?: string
 ): string {
+  if (requestOrigin && /^https?:\/\//i.test(requestOrigin.trim())) {
+    return `${getPublicAppOrigin(requestOrigin)}${callbackPath}`;
+  }
   const configured = process.env[envName]?.trim();
   if (configured && !PLACEHOLDER_VALUE.test(configured)) {
-    const isConfiguredLocal =
-      configured.includes("localhost") || configured.includes("127.0.0.1");
-    if (
-      isConfiguredLocal &&
-      requestOrigin &&
-      !requestOrigin.includes("localhost") &&
-      !requestOrigin.includes("127.0.0.1")
-    ) {
-      return `${getPublicAppOrigin(requestOrigin)}${callbackPath}`;
-    }
     return configured;
-  }
-  if (requestOrigin) {
-    return `${getPublicAppOrigin(requestOrigin)}${callbackPath}`;
   }
   return requireEnv(envName);
 }

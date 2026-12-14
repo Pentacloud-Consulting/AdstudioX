@@ -48,20 +48,12 @@ export function getMediaStorageDir(): string {
 }
 
 export function getPublicAppOrigin(requestOrigin?: string): string {
+  if (requestOrigin && /^https?:\/\//i.test(requestOrigin.trim())) {
+    return requestOrigin.trim().replace(/\/+$/, "");
+  }
   const configured = process.env.APP_PUBLIC_URL?.trim();
   if (configured) {
-    const cleanConfigured = configured.replace(/\/+$/, "");
-    // If APP_PUBLIC_URL is localhost but the request came via a public/tunnel origin, prefer requestOrigin
-    const isConfiguredLocal =
-      cleanConfigured.includes("localhost") ||
-      cleanConfigured.includes("127.0.0.1");
-    if (isConfiguredLocal && requestOrigin && !requestOrigin.includes("localhost")) {
-      return requestOrigin.replace(/\/+$/, "");
-    }
-    return cleanConfigured;
-  }
-  if (requestOrigin) {
-    return requestOrigin.replace(/\/+$/, "");
+    return configured.replace(/\/+$/, "");
   }
   const vercelHost =
     process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim() ||

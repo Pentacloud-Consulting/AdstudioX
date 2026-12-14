@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const config = getLinkedInAppConfig("community");
+    const config = getLinkedInAppConfig("community", new URL(request.url).origin);
     const state = crypto.randomBytes(32).toString("base64url");
     const authUrl = buildLinkedInAuthorizationUrl(config, state);
 

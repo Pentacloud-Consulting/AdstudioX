@@ -52,15 +52,21 @@ export const LOCAL_VAULT_FILE_PATH = path.join(
 
 export const DRIVE_DASHBOARD_RETURN_PATH = "/dashboard?tab=google-drive";
 
-export function getGoogleOAuthConfig(): {
+export function getGoogleOAuthConfig(requestOrigin?: string): {
   clientId: string;
   clientSecret: string;
   redirectUri: string;
 } {
+  const dynamicRedirect =
+    requestOrigin && /^https?:\/\//i.test(requestOrigin.trim())
+      ? `${getPublicAppOrigin(requestOrigin)}/api/storage/google-drive/callback`
+      : null;
+
   return {
     clientId: process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() || "",
     clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim() || "",
     redirectUri:
+      dynamicRedirect ||
       process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() ||
       `${getPublicAppOrigin()}/api/storage/google-drive/callback`,
   };

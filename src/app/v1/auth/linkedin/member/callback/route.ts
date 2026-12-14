@@ -79,7 +79,7 @@ export async function GET(request: Request) {
 
   let config;
   try {
-    config = getLinkedInAppConfig("member");
+    config = getLinkedInAppConfig("member", new URL(request.url).origin);
   } catch (err) {
     console.error(
       "[linkedin-member] config_error:",

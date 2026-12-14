@@ -6,12 +6,15 @@ import {
 } from "../services/oauth.service";
 import { toErrorResponse } from "../utils/errors";
 
-export async function authUrlController(): Promise<NextResponse> {
+export async function authUrlController(
+  request?: Request
+): Promise<NextResponse> {
   try {
     const auth = await requireAuthenticatedOrg();
     enforceDriveRateLimit(auth.orgId, "auth");
 
-    const url = await buildGoogleAuthUrl(auth.orgId);
+    const requestOrigin = request ? new URL(request.url).origin : undefined;
+    const url = await buildGoogleAuthUrl(auth.orgId, requestOrigin);
     return NextResponse.json({ ok: true, url });
   } catch (err) {
     return toErrorResponse(err);

@@ -57,8 +57,9 @@ export function enforceDriveRateLimit(
   }
 }
 
-export function createOAuth2Client(): Auth.OAuth2Client {
-  const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig();
+export function createOAuth2Client(requestOrigin?: string): Auth.OAuth2Client {
+  const { clientId, clientSecret, redirectUri } =
+    getGoogleOAuthConfig(requestOrigin);
   if (!clientId || !clientSecret) {
     throw new DriveConnectorError(
       "OAUTH_STATE_INVALID",
@@ -95,8 +96,11 @@ function createPkcePair(): { codeVerifier: string; codeChallenge: string } {
 /**
  * Generates an OAuth 2.0 authorization URL with PKCE (S256) and signed state bound to orgId.
  */
-export async function buildGoogleAuthUrl(orgId: string): Promise<string> {
-  const oauth2Client = createOAuth2Client();
+export async function buildGoogleAuthUrl(
+  orgId: string,
+  requestOrigin?: string
+): Promise<string> {
+  const oauth2Client = createOAuth2Client(requestOrigin);
   const nonce = crypto.randomBytes(16).toString("hex");
   const exp = Date.now() + OAUTH_STATE_TTL_MS;
   const payloadB64 = Buffer.from(
@@ -192,6 +196,7 @@ export async function handleGoogleOAuthCallback(params: {
   code: string | null;
   state: string | null;
   errorParam: string | null;
+  requestOrigin?: string;
 }): Promise<void> {
   if (params.errorParam) {
     throw new DriveConnectorError(
@@ -224,7 +229,7 @@ export async function handleGoogleOAuthCallback(params: {
     );
   }
 
-  const oauth2Client = createOAuth2Client();
+  const oauth2Client = createOAuth2Client(params.requestOrigin);
   const { tokens } = await oauth2Client.getToken({
     code: params.code,
     codeVerifier: storedState.codeVerifier,

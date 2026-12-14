@@ -69,7 +69,7 @@ export async function GET(request: Request) {
   let config;
   let apiVersion: string;
   try {
-    config = getLinkedInAppConfig("community");
+    config = getLinkedInAppConfig("community", new URL(request.url).origin);
     apiVersion = requireLinkedInApiVersion(config);
   } catch (err) {
     console.error(
