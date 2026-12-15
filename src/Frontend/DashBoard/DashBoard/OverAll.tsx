@@ -33,6 +33,7 @@ import ChannelTabBar, {
 import { AllCampaignsPage } from "@/Frontend/DashBoard/Campaigns/All Campaigns";
 import { CampaignCalendarPage } from "@/Frontend/DashBoard/Campaigns/Campaign Calender";
 import { AssetsPage, TemplatesPage } from "@/Frontend/Creative Studio";
+import type { UnifiedReportingSummary } from "@/Backend/Reporting/unified-reporting.service";
 
 interface SessionUser {
   email: string;
@@ -41,67 +42,26 @@ interface SessionUser {
   company: string;
 }
 
-const KPI_CARDS = [
-  {
-    label: "Total Reach",
-    value: "542K",
-    delta: "18%",
-    direction: "up" as const,
-    barsFilled: 11,
-    icon: Activity,
-  },
-  {
-    label: "Published Posts",
-    value: "48",
-    delta: "27%",
-    direction: "up" as const,
-    barsFilled: 13,
-    icon: CheckCircle2,
-  },
-  {
-    label: "Active Channels",
-    value: "6",
-    delta: "100%",
-    direction: "up" as const,
-    barsFilled: 10,
-    icon: Layers,
-  },
-  {
-    label: "Campaign ROAS",
-    value: "4.2x",
-    delta: "14%",
-    direction: "up" as const,
-    barsFilled: 12,
-    icon: TrendingUp,
-  },
-];
+interface OverviewCampaign {
+  id: string;
+  name: string;
+  channel: "facebook" | "instagram" | "linkedin";
+  status: string;
+}
 
-const ACTIVITY_SERIES = [
-  { date: "Oct 1", views: 22, engaged: 14 },
-  { date: "Oct 3", views: 26, engaged: 16 },
-  { date: "Oct 5", views: 24, engaged: 18 },
-  { date: "Oct 7", views: 19, engaged: 12 },
-  { date: "Oct 9", views: 31, engaged: 20 },
-  { date: "Oct 11", views: 16, engaged: 11 },
-  { date: "Oct 13", views: 28, engaged: 19 },
-  { date: "Oct 15", views: 34, engaged: 24 },
-  { date: "Oct 17", views: 21, engaged: 15 },
-  { date: "Oct 19", views: 29, engaged: 18 },
-  { date: "Oct 21", views: 32, engaged: 22 },
-  { date: "Oct 23", views: 25, engaged: 16 },
-  { date: "Oct 25", views: 18, engaged: 12 },
-  { date: "Oct 27", views: 27, engaged: 19 },
-  { date: "Oct 29", views: 38, engaged: 26 },
-  { date: "Oct 31", views: 23, engaged: 15 },
-];
+interface OverviewState {
+  report: UnifiedReportingSummary | null;
+  campaigns: OverviewCampaign[];
+  publishedCount: number;
+  scheduledCount: number;
+}
 
-const CHANNEL_BREAKDOWN = [
-  { name: "Instagram", count: "218K", pct: 40, color: "#EA580C" },
-  { name: "Facebook", count: "142K", pct: 26, color: "#FB923C" },
-  { name: "LinkedIn", count: "94K", pct: 18, color: "#FDBA74" },
-  { name: "TikTok & Snap", count: "56K", pct: 10, color: "#FED7AA" },
-  { name: "Google Ads", count: "32K", pct: 6, color: "#44403C" },
-];
+function formatCompactNumber(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(Math.round(value));
+}
 
 const CHANNEL_META: Record<
   string,
@@ -186,8 +146,15 @@ export default function OverAll() {
   const [selectedChannel, setSelectedChannel] =
     useState<ActiveChannelFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [hoveredBarIdx, setHoveredBarIdx] = useState<number>(7);
-  const [dateRange, setDateRange] = useState("Oct 1 - Oct 31, 2026");
+  const [hoveredBarIdx, setHoveredBarIdx] = useState<number>(0);
+  const [days, setDays] = useState<7 | 30 | 90>(30);
+  const [loadingOverview, setLoadingOverview] = useState<boolean>(true);
+  const [overviewData, setOverviewData] = useState<OverviewState>({
+    report: null,
+    campaigns: [],
+    publishedCount: 0,
+    scheduledCount: 0,
+  });
   const [connectedMap, setConnectedMap] = useState<Record<string, boolean>>({
     fb: true,
     instagram: true,
@@ -277,6 +244,56 @@ export default function OverAll() {
     };
   }, [checkingAuth, user]);
 
+  // Fetch real cross-platform reporting, campaigns, published & scheduled counts for Dashboard Overview
+  useEffect(() => {
+    if (checkingAuth || !user || activeNav !== "dashboard") return;
+    let active = true;
+    setLoadingOverview(true);
+
+    Promise.all([
+      fetch(`/api/reporting/unified?days=${days}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/campaigns", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/publisher/history", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch("/api/publisher/scheduled", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ])
+      .then(([reportRes, campaignsRes, historyRes, scheduledRes]) => {
+        if (!active) return;
+        const report =
+          reportRes && typeof reportRes === "object" && "report" in reportRes
+            ? (reportRes.report as UnifiedReportingSummary)
+            : null;
+        const campaigns = Array.isArray(campaignsRes?.campaigns)
+          ? (campaignsRes.campaigns as OverviewCampaign[])
+          : [];
+        const batches = Array.isArray(historyRes?.batches) ? historyRes.batches : [];
+        const scheduled = Array.isArray(scheduledRes?.scheduled)
+          ? scheduledRes.scheduled
+          : [];
+
+        setOverviewData({
+          report,
+          campaigns,
+          publishedCount: batches.length,
+          scheduledCount: scheduled.length,
+        });
+      })
+      .finally(() => {
+        if (active) setLoadingOverview(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [checkingAuth, user, activeNav, days]);
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
@@ -314,25 +331,157 @@ export default function OverAll() {
     );
   }
 
-  const activePoint = ACTIVITY_SERIES[hoveredBarIdx] ?? ACTIVITY_SERIES[7];
   const isMetaView =
     activeNav === "meta" || activeNav === "fb" || activeNav === "instagram";
   const isChannelView = isMetaView || activeNav in CHANNEL_META;
 
-  const filteredBreakdown = CHANNEL_BREAKDOWN.filter((c) => {
+  const report = overviewData.report;
+  const fbMetrics = report?.channels.facebook;
+  const igMetrics = report?.channels.instagram;
+  const liMetrics = report?.channels.linkedin;
+
+  const selectedMetrics =
+    selectedChannel === "facebook"
+      ? fbMetrics
+      : selectedChannel === "instagram"
+      ? igMetrics
+      : selectedChannel === "linkedin"
+      ? liMetrics
+      : null;
+
+  const totalReachOrViews = selectedMetrics
+    ? selectedMetrics.reach || selectedMetrics.impressionsOrViews
+    : (report?.totals.reach ?? 0) || (report?.totals.impressionsOrViews ?? 0);
+
+  const totalEngagement = selectedMetrics
+    ? selectedMetrics.engagement
+    : report?.totals.engagement ?? 0;
+
+  const totalFollowers = selectedMetrics
+    ? selectedMetrics.followers
+    : report?.totals.followers ?? 0;
+
+  const connectedAccountsCount = selectedMetrics
+    ? selectedMetrics.accountCount
+    : (fbMetrics?.accountCount ?? 0) +
+      (igMetrics?.accountCount ?? 0) +
+      (liMetrics?.accountCount ?? 0);
+
+  const activeChannelCampaigns = overviewData.campaigns.filter((c) =>
+    selectedChannel === "all" ? true : c.channel === selectedChannel
+  );
+  const activeCampaignsCount = activeChannelCampaigns.filter(
+    (c) => c.status === "active"
+  ).length;
+
+  const kpiCards = [
+    {
+      label:
+        selectedChannel === "all"
+          ? "Total Reach & Views"
+          : `${
+              selectedChannel === "facebook"
+                ? "Facebook"
+                : selectedChannel === "instagram"
+                ? "Instagram"
+                : "LinkedIn"
+            } Reach`,
+      value: loadingOverview ? "..." : formatCompactNumber(totalReachOrViews),
+      subLabel: `${formatCompactNumber(totalFollowers)} followers`,
+      barsFilled: totalReachOrViews > 0 ? 12 : 2,
+      icon: Activity,
+    },
+    {
+      label: "Published & Scheduled",
+      value: loadingOverview
+        ? "..."
+        : String(overviewData.publishedCount + overviewData.scheduledCount),
+      subLabel: `${overviewData.publishedCount} published · ${overviewData.scheduledCount} scheduled`,
+      barsFilled:
+        overviewData.publishedCount + overviewData.scheduledCount > 0 ? 10 : 2,
+      icon: CheckCircle2,
+    },
+    {
+      label: "Connected Accounts",
+      value: loadingOverview ? "..." : String(connectedAccountsCount),
+      subLabel:
+        connectedAccountsCount > 0 ? "Live API synced" : "Connect a channel",
+      barsFilled: Math.min(16, connectedAccountsCount * 4),
+      icon: Layers,
+    },
+    {
+      label: "Engagement & Campaigns",
+      value: loadingOverview ? "..." : formatCompactNumber(totalEngagement),
+      subLabel: `${activeCampaignsCount} active · ${activeChannelCampaigns.length} total campaigns`,
+      barsFilled:
+        totalEngagement > 0 || activeChannelCampaigns.length > 0 ? 11 : 2,
+      icon: TrendingUp,
+    },
+  ];
+
+  const rawBreakdown = [
+    {
+      key: "facebook" as const,
+      name: "Facebook",
+      raw: (fbMetrics?.reach ?? 0) || (fbMetrics?.impressionsOrViews ?? 0),
+      color: "#1877F2",
+      connected: Boolean(fbMetrics?.connected || metaState.facebookConnected),
+      accounts: fbMetrics?.accountNames ?? [],
+      views: fbMetrics?.impressionsOrViews ?? 0,
+      engagement: fbMetrics?.engagement ?? 0,
+      followers: fbMetrics?.followers ?? 0,
+      campaigns: overviewData.campaigns.filter((c) => c.channel === "facebook").length,
+      navId: "fb" as DashboardNavId,
+    },
+    {
+      key: "instagram" as const,
+      name: "Instagram",
+      raw: (igMetrics?.reach ?? 0) || (igMetrics?.impressionsOrViews ?? 0),
+      color: "#E1306C",
+      connected: Boolean(igMetrics?.connected || metaState.instagramConnected),
+      accounts: igMetrics?.accountNames ?? [],
+      views: igMetrics?.impressionsOrViews ?? 0,
+      engagement: igMetrics?.engagement ?? 0,
+      followers: igMetrics?.followers ?? 0,
+      campaigns: overviewData.campaigns.filter((c) => c.channel === "instagram").length,
+      navId: "instagram" as DashboardNavId,
+    },
+    {
+      key: "linkedin" as const,
+      name: "LinkedIn",
+      raw: (liMetrics?.reach ?? 0) || (liMetrics?.impressionsOrViews ?? 0),
+      color: "#0A66C2",
+      connected: Boolean(liMetrics?.connected || linkedInConnected),
+      accounts: liMetrics?.accountNames ?? [],
+      views: liMetrics?.impressionsOrViews ?? 0,
+      engagement: liMetrics?.engagement ?? 0,
+      followers: liMetrics?.followers ?? 0,
+      campaigns: overviewData.campaigns.filter((c) => c.channel === "linkedin").length,
+      navId: "linkedin" as DashboardNavId,
+    },
+  ];
+
+  const breakdownTotal = rawBreakdown.reduce((sum, item) => sum + item.raw, 0);
+  const channelBreakdown = rawBreakdown.map((item) => ({
+    ...item,
+    count: formatCompactNumber(item.raw),
+    pct: breakdownTotal > 0 ? Math.round((item.raw / breakdownTotal) * 100) : 0,
+  }));
+
+  const filteredBreakdown = channelBreakdown.filter((c) => {
     const matchesSearch = c.name
       .toLowerCase()
       .includes(searchQuery.trim().toLowerCase());
     if (!matchesSearch) return false;
     if (selectedChannel === "all") return true;
-    return c.name.toLowerCase() === selectedChannel;
+    return c.key === selectedChannel;
   });
 
   // Build SVG Donut stroke offsets
   const donutRadius = 64;
   const donutCircumference = 2 * Math.PI * donutRadius;
-  const donutSegments = CHANNEL_BREAKDOWN.reduce<
-    Array<(typeof CHANNEL_BREAKDOWN)[number] & { dashLen: number; offset: number }>
+  const donutSegments = channelBreakdown.reduce<
+    Array<(typeof channelBreakdown)[number] & { dashLen: number; offset: number }>
   >((acc, seg) => {
     const prevOffset =
       acc.length > 0 ? acc[acc.length - 1].offset - acc[acc.length - 1].dashLen : 0;
@@ -341,13 +490,48 @@ export default function OverAll() {
     return acc;
   }, []);
 
+  // Build real Activity Series: use linkedInDaily when available for LinkedIn/All, otherwise live channel metrics
+  const linkedInDailySeries =
+    (selectedChannel === "linkedin" || selectedChannel === "all") &&
+    report?.linkedInDaily &&
+    report.linkedInDaily.length > 0
+      ? report.linkedInDaily.slice(-14).map((d) => ({
+          date: d.date.slice(5),
+          views: d.impressions,
+          engaged: d.clicks,
+        }))
+      : null;
+
+  const activitySeries =
+    linkedInDailySeries ??
+    filteredBreakdown.map((ch) => ({
+      date: ch.name,
+      views: ch.views || ch.raw,
+      engaged: ch.engagement,
+    }));
+
+  const safeHoveredIdx = Math.min(
+    hoveredBarIdx,
+    Math.max(0, activitySeries.length - 1)
+  );
+  const activePoint = activitySeries[safeHoveredIdx] ?? {
+    date: "No data",
+    views: 0,
+    engaged: 0,
+  };
+
   // SVG Trend polyline across bars
-  const maxBarValue = 40;
-  const linePoints = ACTIVITY_SERIES.map((d, idx) => {
-    const x = ((idx + 0.5) / ACTIVITY_SERIES.length) * 100;
-    const y = 100 - (d.engaged / maxBarValue) * 100;
-    return `${x.toFixed(2)},${y.toFixed(2)}`;
-  }).join(" ");
+  const maxBarValue = Math.max(
+    1,
+    ...activitySeries.map((d) => Math.max(d.views, d.engaged))
+  );
+  const linePoints = activitySeries
+    .map((d, idx) => {
+      const x = ((idx + 0.5) / Math.max(1, activitySeries.length)) * 100;
+      const y = 100 - (d.engaged / maxBarValue) * 100;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(" ");
 
   return (
     <div className="min-h-screen w-full bg-[#FFFDF9] text-[#141210] font-sans flex">
@@ -397,16 +581,12 @@ export default function OverAll() {
                   <button
                     type="button"
                     onClick={() =>
-                      setDateRange((prev) =>
-                        prev === "Oct 1 - Oct 31, 2026"
-                          ? "Last 30 days"
-                          : "Oct 1 - Oct 31, 2026"
-                      )
+                      setDays((prev) => (prev === 7 ? 30 : prev === 30 ? 90 : 7))
                     }
                     className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-orange-200/80 text-xs font-medium text-[#141210] hover:border-[#EA580C] transition-colors cursor-pointer"
                   >
                     <Calendar className="w-3.5 h-3.5 text-[#EA580C]" />
-                    <span>{dateRange}</span>
+                    <span>Last {days} days</span>
                   </button>
 
                   <button
@@ -448,9 +628,9 @@ export default function OverAll() {
                 )}
               </div>
 
-              {/* 4 KPI Stat Cards Row (with Image 4 Vertical Tick Meters) */}
+              {/* 4 Live KPI Stat Cards Row */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                {KPI_CARDS.map((card) => {
+                {kpiCards.map((card) => {
                   const IconComp = card.icon;
                   return (
                     <div
@@ -473,14 +653,13 @@ export default function OverAll() {
                           </span>
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#EA580C] mt-1">
                             <ArrowUpRight className="w-3 h-3" />
-                            <span>{card.delta}</span>
-                            <span className="text-stone-400 font-normal">
-                              vs last month
+                            <span className="text-stone-500 font-normal">
+                              {card.subLabel}
                             </span>
                           </span>
                         </div>
 
-                        {/* Image 4 Tick Progress Bars */}
+                        {/* Tick Progress Bars */}
                         <div
                           aria-hidden="true"
                           className="flex items-end gap-[2.5px] h-7 pb-1"
@@ -502,9 +681,9 @@ export default function OverAll() {
                 })}
               </div>
 
-              {/* Bottom 2-Card Charts Row (Image 4 Style) */}
+              {/* Bottom 2-Card Charts Row */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* Left Card: Cross-Channel Bar + Trend Chart */}
+                {/* Left Card: Live Cross-Channel Bar + Trend Chart */}
                 <div className="lg:col-span-7 rounded-2xl bg-white border border-orange-200/70 p-5 sm:p-6 shadow-[0_8px_28px_-16px_rgba(234,88,12,0.14)]">
                   <div className="flex flex-wrap items-start justify-between gap-3 mb-5">
                     <div>
@@ -515,40 +694,42 @@ export default function OverAll() {
                         </h2>
                       </div>
                       <p className="text-xs text-stone-500 mt-0.5">
-                        Cross-platform views and engagement velocity over time.
+                        {linkedInDailySeries
+                          ? `Daily impressions and clicks across the last ${days} days.`
+                          : "Live views and engagement across your connected channels."}
                       </p>
                     </div>
 
                     <div className="flex items-center gap-4 text-[11px] font-medium text-stone-500">
                       <span className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-[#EA580C]" />
-                        Views (K)
+                        Views
                       </span>
                       <span className="flex items-center gap-1.5">
                         <span className="w-2 h-2 rounded-full bg-orange-300" />
-                        Engaged (K)
+                        Engaged
                       </span>
                     </div>
                   </div>
 
                   {/* Interactive Chart Area */}
-                  <div className="relative h-56 sm:h-64 pt-6 flex items-end justify-between gap-1.5 sm:gap-2.5 border-b border-orange-100 pb-2">
+                  <div className="relative h-56 sm:h-64 pt-6 flex items-end justify-between gap-2 sm:gap-3 border-b border-orange-100 pb-2">
                     {/* Floating Active Tooltip */}
                     <div className="absolute top-0 left-1/2 -translate-x-1/2 sm:left-auto sm:right-4 sm:translate-x-0 z-10 rounded-xl bg-[#FFF9F4] border border-orange-200/85 px-3.5 py-2 shadow-sm text-xs">
                       <div className="font-semibold text-[#141210]">
-                        {activePoint.date}, 2026
+                        {activePoint.date}
                       </div>
                       <div className="flex items-center gap-3 mt-0.5 text-[11px] text-stone-600">
                         <span>
                           Views:{" "}
                           <strong className="text-[#EA580C]">
-                            {activePoint.views}K
+                            {formatCompactNumber(activePoint.views)}
                           </strong>
                         </span>
                         <span>
                           Engaged:{" "}
                           <strong className="text-[#141210]">
-                            {activePoint.engaged}K
+                            {formatCompactNumber(activePoint.engaged)}
                           </strong>
                         </span>
                       </div>
@@ -570,22 +751,25 @@ export default function OverAll() {
                       />
                     </svg>
 
-                    {ACTIVITY_SERIES.map((bar, idx) => {
-                      const isActive = idx === hoveredBarIdx;
-                      const heightPct = Math.round((bar.views / maxBarValue) * 100);
+                    {activitySeries.map((bar, idx) => {
+                      const isActive = idx === safeHoveredIdx;
+                      const heightPct =
+                        bar.views > 0
+                          ? Math.max(8, Math.round((bar.views / maxBarValue) * 100))
+                          : 4;
                       return (
                         <button
-                          key={bar.date}
+                          key={`${bar.date}-${idx}`}
                           type="button"
                           onMouseEnter={() => setHoveredBarIdx(idx)}
                           onFocus={() => setHoveredBarIdx(idx)}
                           onClick={() => setHoveredBarIdx(idx)}
-                          aria-label={`${bar.date}: ${bar.views}K views`}
+                          aria-label={`${bar.date}: ${bar.views} views`}
                           className="relative flex-1 h-full flex flex-col justify-end items-center group cursor-pointer focus:outline-none"
                         >
                           <div
                             style={{ height: `${heightPct}%` }}
-                            className={`w-full max-w-[24px] rounded-t-lg transition-all duration-200 relative ${
+                            className={`w-full max-w-[32px] rounded-t-lg transition-all duration-200 relative ${
                               isActive
                                 ? "bg-gradient-to-t from-[#EA580C] to-[#FB923C] shadow-[0_8px_18px_-4px_rgba(234,88,12,0.45)]"
                                 : "bg-orange-100/80 group-hover:bg-orange-200/90"
@@ -602,11 +786,11 @@ export default function OverAll() {
 
                   {/* X-Axis Labels */}
                   <div className="flex items-center justify-between text-[10px] text-stone-400 pt-2">
-                    <span>Oct 1</span>
-                    <span>Oct 7</span>
-                    <span>Oct 15</span>
-                    <span>Oct 23</span>
-                    <span>Oct 31</span>
+                    {activitySeries.map((bar, idx) => (
+                      <span key={`${bar.date}-lbl-${idx}`} className="truncate">
+                        {bar.date}
+                      </span>
+                    ))}
                   </div>
                 </div>
 
@@ -620,7 +804,7 @@ export default function OverAll() {
                       </h2>
                     </div>
                     <p className="text-xs text-stone-500 mt-0.5">
-                      Distribution across all connected social channels.
+                      Live distribution across Facebook, Instagram, and LinkedIn.
                     </p>
                   </div>
 
@@ -657,10 +841,10 @@ export default function OverAll() {
 
                       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                         <span className="text-2xl font-bold text-[#141210]">
-                          542K
+                          {loadingOverview ? "..." : formatCompactNumber(breakdownTotal)}
                         </span>
                         <span className="text-[11px] text-stone-400">
-                          Total Views
+                          Total Reach
                         </span>
                       </div>
                     </div>
@@ -691,6 +875,108 @@ export default function OverAll() {
                       ))}
                     </ul>
                   </div>
+                </div>
+              </div>
+
+              {/* New Live Channel Breakdown & Campaigns Summary Section */}
+              <div className="rounded-2xl bg-white border border-orange-200/70 p-5 sm:p-6 shadow-[0_8px_28px_-16px_rgba(234,88,12,0.14)] space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base font-semibold text-[#141210]">
+                      Connected Channels &amp; Live Summary
+                    </h2>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Real-time metrics pulled from your connected Meta and LinkedIn integrations.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav("campaigns")}
+                    className="text-xs font-semibold text-[#EA580C] hover:underline cursor-pointer"
+                  >
+                    Manage All Campaigns →
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {filteredBreakdown.map((ch) => (
+                    <div
+                      key={ch.key}
+                      className="rounded-2xl border border-orange-100 bg-[#FFFBF7] p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: ch.color }}
+                            />
+                            <h3 className="text-sm font-semibold text-[#141210]">
+                              {ch.name}
+                            </h3>
+                          </div>
+                          <p className="text-[11px] text-stone-500 mt-1 truncate">
+                            {ch.accounts.length > 0
+                              ? ch.accounts.join(", ")
+                              : "No account connected"}
+                          </p>
+                        </div>
+
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            ch.connected
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-stone-100 text-stone-500 border-stone-200"
+                          }`}
+                        >
+                          {ch.connected ? "Connected" : "Offline"}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-orange-100/80">
+                        <div>
+                          <span className="text-[10px] text-stone-400 block">
+                            Reach / Views
+                          </span>
+                          <span className="font-semibold text-[#141210]">
+                            {formatCompactNumber(ch.raw || ch.views)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-stone-400 block">
+                            Engagement
+                          </span>
+                          <span className="font-semibold text-[#141210]">
+                            {formatCompactNumber(ch.engagement)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-stone-400 block">
+                            Followers
+                          </span>
+                          <span className="font-semibold text-[#141210]">
+                            {formatCompactNumber(ch.followers)}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-stone-400 block">
+                            Campaigns
+                          </span>
+                          <span className="font-semibold text-[#141210]">
+                            {ch.campaigns}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav(ch.navId)}
+                        className="w-full py-1.5 rounded-xl bg-white border border-orange-200 hover:border-[#EA580C] text-[11px] font-semibold text-[#EA580C] cursor-pointer transition-colors"
+                      >
+                        Open {ch.name} →
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
