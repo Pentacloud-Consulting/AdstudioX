@@ -29,12 +29,19 @@ export async function POST(request: Request) {
       );
     }
 
+    const inAssetsLibraryRaw = formData.get("inAssetsLibrary");
+    const inAssetsLibrary =
+      typeof inAssetsLibraryRaw === "string"
+        ? inAssetsLibraryRaw !== "false"
+        : true;
+
     const uploaded: SanitizedMediaAsset[] = [];
     for (const file of files) {
       const saved = await saveUploadedMediaFile({
         workspaceId: ctx.workspaceId,
         userId: ctx.userId,
         file,
+        inAssetsLibrary,
       });
       uploaded.push(saved);
     }

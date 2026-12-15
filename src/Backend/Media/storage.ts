@@ -40,6 +40,12 @@ const ALLOWED_FORMATS: AllowedFormat[] = [
     maxBytes: MAX_IMAGE_BYTES,
   },
   {
+    mimeType: "image/gif",
+    extensions: [".gif"],
+    mediaType: "image",
+    maxBytes: MAX_IMAGE_BYTES,
+  },
+  {
     mimeType: "video/mp4",
     extensions: [".mp4"],
     mediaType: "video",
@@ -76,6 +82,11 @@ function detectFormatFromMagicBytes(buf: Buffer): string | null {
   ) {
     return "image/webp";
   }
+  // GIF: GIF87a or GIF89a
+  const gifSig = buf.subarray(0, 6).toString("ascii");
+  if (gifSig === "GIF87a" || gifSig === "GIF89a") {
+    return "image/gif";
+  }
   // ISO BMFF (MP4 / MOV): ....ftyp
   if (buf.subarray(4, 8).toString("ascii") === "ftyp") {
     const brand = buf.subarray(8, 12).toString("ascii").toLowerCase();
@@ -92,6 +103,9 @@ export interface SanitizedMediaAsset {
   sizeBytes: number;
   mediaType: "image" | "video";
   previewUrl: string;
+  width?: number;
+  height?: number;
+  aspectRatio?: number;
   createdAt: string;
 }
 
@@ -104,6 +118,11 @@ export function sanitizeMediaAsset(doc: MediaAssetDoc): SanitizedMediaAsset {
     sizeBytes: doc.sizeBytes,
     mediaType: doc.mediaType,
     previewUrl: `/api/media/${id}`,
+    ...(typeof doc.width === "number" && doc.width > 0 ? { width: doc.width } : {}),
+    ...(typeof doc.height === "number" && doc.height > 0 ? { height: doc.height } : {}),
+    ...(typeof doc.aspectRatio === "number" && doc.aspectRatio > 0
+      ? { aspectRatio: doc.aspectRatio }
+      : {}),
     createdAt: doc.createdAt.toISOString(),
   };
 }
@@ -112,6 +131,10 @@ export async function saveUploadedMediaFile(params: {
   workspaceId: string;
   userId: string;
   file: File;
+  width?: number;
+  height?: number;
+  aspectRatio?: number;
+  inAssetsLibrary?: boolean;
 }): Promise<SanitizedMediaAsset> {
   const originalName = params.file.name || "upload";
   const ext = path.extname(originalName).toLowerCase();
@@ -132,7 +155,7 @@ export async function saveUploadedMediaFile(params: {
 
   if (!format) {
     throw new Error(
-      `Unsupported file format for "${originalName}". Allowed formats: JPG, PNG, WebP, MP4, MOV.`
+      `Unsupported file format for "${originalName}". Allowed formats: JPG, PNG, WebP, GIF, MP4, MOV.`
     );
   }
 
@@ -157,6 +180,23 @@ export async function saveUploadedMediaFile(params: {
   const destPath = path.join(dir, storageKey);
   await fs.writeFile(destPath, buffer);
 
+  const validWidth =
+    typeof params.width === "number" && Number.isFinite(params.width) && params.width > 0
+      ? Math.round(params.width)
+      : undefined;
+  const validHeight =
+    typeof params.height === "number" && Number.isFinite(params.height) && params.height > 0
+      ? Math.round(params.height)
+      : undefined;
+  const validAspectRatio =
+    typeof params.aspectRatio === "number" &&
+    Number.isFinite(params.aspectRatio) &&
+    params.aspectRatio > 0
+      ? params.aspectRatio
+      : validWidth && validHeight
+        ? validWidth / validHeight
+        : undefined;
+
   const { mediaAssets } = await getCollections();
   const now = new Date();
   const doc: MediaAssetDoc = {
@@ -167,6 +207,12 @@ export async function saveUploadedMediaFile(params: {
     mimeType: format.mimeType,
     sizeBytes: buffer.length,
     mediaType: format.mediaType,
+    ...(validWidth ? { width: validWidth } : {}),
+    ...(validHeight ? { height: validHeight } : {}),
+    ...(validAspectRatio ? { aspectRatio: validAspectRatio } : {}),
+    ...(typeof params.inAssetsLibrary === "boolean"
+      ? { inAssetsLibrary: params.inAssetsLibrary }
+      : {}),
     createdAt: now,
   };
 

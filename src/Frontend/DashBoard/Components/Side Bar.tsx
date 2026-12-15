@@ -3,23 +3,39 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  CalendarDays,
   ChevronRight,
   Cloud,
   Database,
   FolderKanban,
   HardDrive,
+  Image as ImageIcon,
+  Layers,
   LayoutDashboard,
+  LayoutTemplate,
   Megaphone,
+  MessageSquareHeart,
   PanelLeftClose,
   PanelLeftOpen,
+  Radio,
   Send,
+  Settings,
   Share2,
+  Users,
   X,
 } from "lucide-react";
 
 export type DashboardNavId =
   | "dashboard"
   | "publisher"
+  | "channels"
+  | "campaigns"
+  | "calendar"
+  | "sentiment"
+  | "assets"
+  | "templates"
+  | "audiences"
+  | "settings"
   | "meta"
   | "fb"
   | "instagram"
@@ -32,11 +48,25 @@ export type DashboardNavId =
   | "gcp"
   | "google-drive";
 
-type AccordionSection = "social" | "storage" | null;
+type AccordionSection =
+  | "campaigns"
+  | "creative"
+  | "insights"
+  | "social"
+  | "storage"
+  | null;
 
 export const DASHBOARD_NAV_LABELS: Record<DashboardNavId, string[]> = {
   dashboard: ["Dashboard", "Overview"],
   publisher: ["Publisher", "Unified Composer"],
+  channels: ["Growth & Insights", "Social Channels"],
+  campaigns: ["Campaigns", "All Campaigns"],
+  calendar: ["Campaigns", "Campaign Calendar"],
+  sentiment: ["Growth & Insights", "Sentiment Analysis"],
+  assets: ["Creative Studio", "Assets"],
+  templates: ["Creative Studio", "Templates"],
+  audiences: ["Growth & Insights", "Audience Builder"],
+  settings: ["Settings", "Workspace & BYOS"],
   meta: ["Social Integrations", "Meta"],
   fb: ["Social Integrations", "Meta", "Facebook"],
   instagram: ["Social Integrations", "Meta", "Instagram"],
@@ -218,6 +248,38 @@ const STORAGE_OPTIONS: {
   { id: "google-drive", label: "Google Drive", icon: HardDrive },
 ];
 
+const CAMPAIGN_OPTIONS: {
+  id: DashboardNavId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "campaigns", label: "All Campaigns", icon: Megaphone },
+  { id: "calendar", label: "Campaign Calendar", icon: CalendarDays },
+];
+
+const CREATIVE_OPTIONS: {
+  id: DashboardNavId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "assets", label: "Assets", icon: ImageIcon },
+  { id: "templates", label: "Templates", icon: LayoutTemplate },
+];
+
+const INSIGHTS_OPTIONS: {
+  id: DashboardNavId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}[] = [
+  { id: "channels", label: "Social Channels", icon: Radio },
+  { id: "sentiment", label: "Sentiment Analysis", icon: MessageSquareHeart },
+  { id: "audiences", label: "Audience Builder", icon: Users },
+];
+
+const CAMPAIGN_IDS = new Set<DashboardNavId>(CAMPAIGN_OPTIONS.map((i) => i.id));
+const CREATIVE_IDS = new Set<DashboardNavId>(CREATIVE_OPTIONS.map((i) => i.id));
+const INSIGHTS_IDS = new Set<DashboardNavId>(INSIGHTS_OPTIONS.map((i) => i.id));
+
 const SOCIAL_IDS = new Set<DashboardNavId>([
   "meta",
   "fb",
@@ -262,9 +324,23 @@ export default function SideBar({
   facebookConnected: facebookConnectedProp,
   instagramConnected: instagramConnectedProp,
 }: SideBarProps) {
-  const [openSection, setOpenSection] = useState<AccordionSection>(() =>
-    SOCIAL_IDS.has(activeNav) ? "social" : null
-  );
+  const [openSection, setOpenSection] = useState<AccordionSection>(() => {
+    if (CAMPAIGN_IDS.has(activeNav)) return "campaigns";
+    if (CREATIVE_IDS.has(activeNav)) return "creative";
+    if (INSIGHTS_IDS.has(activeNav)) return "insights";
+    if (SOCIAL_IDS.has(activeNav)) return "social";
+    if (STORAGE_IDS.has(activeNav)) return "storage";
+    return null;
+  });
+
+  useEffect(() => {
+    if (CAMPAIGN_IDS.has(activeNav)) setOpenSection("campaigns");
+    else if (CREATIVE_IDS.has(activeNav)) setOpenSection("creative");
+    else if (INSIGHTS_IDS.has(activeNav)) setOpenSection("insights");
+    else if (SOCIAL_IDS.has(activeNav)) setOpenSection("social");
+    else if (STORAGE_IDS.has(activeNav)) setOpenSection("storage");
+    else setOpenSection(null);
+  }, [activeNav]);
   const [collapsed, setCollapsed] = useState(false);
   const [fetchedMetaState, setFetchedMetaState] = useState<{
     metaConnected: boolean;
@@ -333,6 +409,12 @@ export default function SideBar({
     sub.id === "fb" ? facebookConnected : instagramConnected
   );
 
+  const isCampaignsActive =
+    openSection === "campaigns" || CAMPAIGN_IDS.has(activeNav);
+  const isCreativeActive =
+    openSection === "creative" || CREATIVE_IDS.has(activeNav);
+  const isInsightsActive =
+    openSection === "insights" || INSIGHTS_IDS.has(activeNav);
   const isSocialActive = openSection === "social" || SOCIAL_IDS.has(activeNav);
   const isStorageActive = openSection === "storage" || STORAGE_IDS.has(activeNav);
 
@@ -357,6 +439,9 @@ export default function SideBar({
 
   const renderSidebarContent = (isMobileDrawer: boolean) => {
     const isCollapsed = !isMobileDrawer && collapsed;
+    const campaignsExpanded = !isCollapsed && openSection === "campaigns";
+    const creativeExpanded = !isCollapsed && openSection === "creative";
+    const insightsExpanded = !isCollapsed && openSection === "insights";
     const socialExpanded = !isCollapsed && openSection === "social";
     const storageExpanded = !isCollapsed && openSection === "storage";
 
@@ -439,7 +524,7 @@ export default function SideBar({
               </Link>
             </div>
 
-            {/* 2. Social Integrations Accordion */}
+            {/* 2. Social Integrations Accordion (3rd item) */}
             <div>
               <button
                 type="button"
@@ -529,6 +614,177 @@ export default function SideBar({
               )}
             </div>
 
+            {/* 1c. Campaigns Accordion (All Campaigns + Campaign Calendar) */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleSection("campaigns", isCollapsed)}
+                aria-expanded={campaignsExpanded}
+                title={isCollapsed ? "Campaigns" : undefined}
+                className={getPrimaryButtonClasses(isCampaignsActive, isCollapsed)}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Megaphone className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                  {!isCollapsed && <span className="truncate">Campaigns</span>}
+                </span>
+                {!isCollapsed && (
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 text-stone-400 transition-transform duration-200 ${
+                      campaignsExpanded ? "rotate-90 text-[#EA580C]" : "rotate-0"
+                    }`}
+                  />
+                )}
+              </button>
+
+              {campaignsExpanded && (
+                <ul className="mt-2 ml-4 pl-3 border-l border-orange-200/80 space-y-1">
+                  {CAMPAIGN_OPTIONS.map((item) => {
+                    const IconComp = item.icon;
+                    const isActive = activeNav === item.id;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelect(item.id)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
+                            isActive
+                              ? "bg-white text-[#EA580C] border border-orange-200/80 shadow-[0_4px_14px_-6px_rgba(234,88,12,0.2)]"
+                              : "text-stone-600 hover:bg-white/80 hover:text-[#141210] border border-transparent"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <IconComp
+                              className={`w-4 h-4 shrink-0 ${
+                                isActive ? "text-[#EA580C]" : "text-stone-400"
+                              }`}
+                            />
+                            <span>{item.label}</span>
+                          </span>
+                          {isActive && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* 1d. Creative Studio Accordion (Assets + Templates) */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleSection("creative", isCollapsed)}
+                aria-expanded={creativeExpanded}
+                title={isCollapsed ? "Creative Studio" : undefined}
+                className={getPrimaryButtonClasses(isCreativeActive, isCollapsed)}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Layers className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                  {!isCollapsed && <span className="truncate">Creative Studio</span>}
+                </span>
+                {!isCollapsed && (
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 text-stone-400 transition-transform duration-200 ${
+                      creativeExpanded ? "rotate-90 text-[#EA580C]" : "rotate-0"
+                    }`}
+                  />
+                )}
+              </button>
+
+              {creativeExpanded && (
+                <ul className="mt-2 ml-4 pl-3 border-l border-orange-200/80 space-y-1">
+                  {CREATIVE_OPTIONS.map((item) => {
+                    const IconComp = item.icon;
+                    const isActive = activeNav === item.id;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelect(item.id)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
+                            isActive
+                              ? "bg-white text-[#EA580C] border border-orange-200/80 shadow-[0_4px_14px_-6px_rgba(234,88,12,0.2)]"
+                              : "text-stone-600 hover:bg-white/80 hover:text-[#141210] border border-transparent"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <IconComp
+                              className={`w-4 h-4 shrink-0 ${
+                                isActive ? "text-[#EA580C]" : "text-stone-400"
+                              }`}
+                            />
+                            <span>{item.label}</span>
+                          </span>
+                          {isActive && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {/* 1e. Growth & Insights Accordion (Social Channels, Sentiment, Audience Builder) */}
+            <div>
+              <button
+                type="button"
+                onClick={() => toggleSection("insights", isCollapsed)}
+                aria-expanded={insightsExpanded}
+                title={isCollapsed ? "Growth & Insights" : undefined}
+                className={getPrimaryButtonClasses(isInsightsActive, isCollapsed)}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Users className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                  {!isCollapsed && <span className="truncate">Growth &amp; Insights</span>}
+                </span>
+                {!isCollapsed && (
+                  <ChevronRight
+                    className={`w-4 h-4 shrink-0 text-stone-400 transition-transform duration-200 ${
+                      insightsExpanded ? "rotate-90 text-[#EA580C]" : "rotate-0"
+                    }`}
+                  />
+                )}
+              </button>
+
+              {insightsExpanded && (
+                <ul className="mt-2 ml-4 pl-3 border-l border-orange-200/80 space-y-1">
+                  {INSIGHTS_OPTIONS.map((item) => {
+                    const IconComp = item.icon;
+                    const isActive = activeNav === item.id;
+                    return (
+                      <li key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => handleSelect(item.id)}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-medium transition-all cursor-pointer ${
+                            isActive
+                              ? "bg-white text-[#EA580C] border border-orange-200/80 shadow-[0_4px_14px_-6px_rgba(234,88,12,0.2)]"
+                              : "text-stone-600 hover:bg-white/80 hover:text-[#141210] border border-transparent"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <IconComp
+                              className={`w-4 h-4 shrink-0 ${
+                                isActive ? "text-[#EA580C]" : "text-stone-400"
+                              }`}
+                            />
+                            <span>{item.label}</span>
+                          </span>
+                          {isActive && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#EA580C]" />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
             {/* 3. Storage Accordion */}
             <div>
               <button
@@ -589,6 +845,24 @@ export default function SideBar({
                   </ul>
                 </div>
               )}
+            </div>
+
+            {/* 4. Settings */}
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenSection(null);
+                  handleSelect("settings");
+                }}
+                title={isCollapsed ? "Settings" : undefined}
+                className={getPrimaryButtonClasses(activeNav === "settings", isCollapsed)}
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Settings className="w-4 h-4 shrink-0 text-[#EA580C]" />
+                  {!isCollapsed && <span className="truncate">Settings</span>}
+                </span>
+              </button>
             </div>
           </nav>
         </div>

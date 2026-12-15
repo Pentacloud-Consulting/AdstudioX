@@ -27,6 +27,12 @@ import { GoogleDrivePage } from "@/Frontend/DashBoard/Storage/Google Drive";
 import { MongoDBPage } from "@/Frontend/DashBoard/Storage/MongoDB";
 import MetaIntegrationHub from "@/Frontend/DashBoard/Components/MetaIntegrationHub";
 import LinkedInAdsIntegration from "@/Frontend/DashBoard/Components/LinkedInAdsIntegration";
+import ChannelTabBar, {
+  type ActiveChannelFilter,
+} from "@/Frontend/DashBoard/Components/ChannelTabBar";
+import { AllCampaignsPage } from "@/Frontend/DashBoard/Campaigns/All Campaigns";
+import { CampaignCalendarPage } from "@/Frontend/DashBoard/Campaigns/Campaign Calender";
+import { AssetsPage, TemplatesPage } from "@/Frontend/Creative Studio";
 
 interface SessionUser {
   email: string;
@@ -176,6 +182,9 @@ export default function OverAll() {
     facebookConnected: false,
     instagramConnected: false,
   });
+  const [linkedInConnected, setLinkedInConnected] = useState(false);
+  const [selectedChannel, setSelectedChannel] =
+    useState<ActiveChannelFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [hoveredBarIdx, setHoveredBarIdx] = useState<number>(7);
   const [dateRange, setDateRange] = useState("Oct 1 - Oct 31, 2026");
@@ -241,6 +250,24 @@ export default function OverAll() {
           }
         )
         .catch(() => {});
+
+      fetch("/api/integrations/linkedin/status", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then(
+          (
+            data: {
+              connected?: boolean;
+              community?: { connected?: boolean };
+            } | null
+          ) => {
+            if (active && data) {
+              setLinkedInConnected(
+                Boolean(data.connected || data.community?.connected)
+              );
+            }
+          }
+        )
+        .catch(() => {});
     };
     syncMetaStatus();
     window.addEventListener("adstudiox:meta-status-changed", syncMetaStatus);
@@ -292,9 +319,14 @@ export default function OverAll() {
     activeNav === "meta" || activeNav === "fb" || activeNav === "instagram";
   const isChannelView = isMetaView || activeNav in CHANNEL_META;
 
-  const filteredBreakdown = CHANNEL_BREAKDOWN.filter((c) =>
-    c.name.toLowerCase().includes(searchQuery.trim().toLowerCase())
-  );
+  const filteredBreakdown = CHANNEL_BREAKDOWN.filter((c) => {
+    const matchesSearch = c.name
+      .toLowerCase()
+      .includes(searchQuery.trim().toLowerCase());
+    if (!matchesSearch) return false;
+    if (selectedChannel === "all") return true;
+    return c.name.toLowerCase() === selectedChannel;
+  });
 
   // Build SVG Donut stroke offsets
   const donutRadius = 64;
@@ -386,6 +418,34 @@ export default function OverAll() {
                     <span>Connect Channel</span>
                   </button>
                 </div>
+              </div>
+
+              {/* Reusable Active Channel Top Tab Bar (Meta + LinkedIn) */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <ChannelTabBar
+                  value={selectedChannel}
+                  onChange={setSelectedChannel}
+                  connected={{
+                    facebook: metaState.facebookConnected,
+                    instagram: metaState.instagramConnected,
+                    linkedin: linkedInConnected,
+                  }}
+                />
+                {selectedChannel !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setActiveNav(
+                        selectedChannel === "facebook"
+                          ? "fb"
+                          : selectedChannel
+                      )
+                    }
+                    className="text-xs font-semibold text-[#EA580C] hover:underline cursor-pointer"
+                  >
+                    Open {selectedChannel === "facebook" ? "Facebook" : selectedChannel === "instagram" ? "Instagram" : "LinkedIn"} integration →
+                  </button>
+                )}
               </div>
 
               {/* 4 KPI Stat Cards Row (with Image 4 Vertical Tick Meters) */}
@@ -740,6 +800,147 @@ export default function OverAll() {
              ============================================================ */}
           {activeNav === "google-drive" && (
             <GoogleDrivePage onBack={() => setActiveNav("dashboard")} />
+          )}
+
+          {/* ============================================================
+              VIEW 4A: REAL CAMPAIGNS & CREATIVE STUDIO MODULES
+             ============================================================ */}
+          {activeNav === "campaigns" && (
+            <AllCampaignsPage
+              connected={{
+                facebook: metaState.facebookConnected,
+                instagram: metaState.instagramConnected,
+                linkedin: linkedInConnected,
+              }}
+              onOpenIntegration={(ch) => setActiveNav(ch)}
+            />
+          )}
+
+          {activeNav === "calendar" && (
+            <CampaignCalendarPage
+              connected={{
+                facebook: metaState.facebookConnected,
+                instagram: metaState.instagramConnected,
+                linkedin: linkedInConnected,
+              }}
+              onOpenPublisher={() => router.push("/publisher")}
+            />
+          )}
+
+          {activeNav === "assets" && <AssetsPage />}
+
+          {activeNav === "templates" && (
+            <TemplatesPage
+              connected={{
+                facebook: metaState.facebookConnected,
+                instagram: metaState.instagramConnected,
+                linkedin: linkedInConnected,
+              }}
+            />
+          )}
+
+          {/* ============================================================
+              VIEW 4B: INSIGHTS & SETTINGS MODULES
+             ============================================================ */}
+          {(activeNav === "channels" ||
+            activeNav === "sentiment" ||
+            activeNav === "audiences" ||
+            activeNav === "settings") && (
+            <section className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)] space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-orange-100">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9F4] border border-orange-200 text-[11px] font-semibold text-[#EA580C] mb-2">
+                    {DASHBOARD_NAV_LABELS[activeNav][0]}
+                  </span>
+                  <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
+                    {DASHBOARD_NAV_LABELS[activeNav][1]}
+                  </h1>
+                  <p className="text-sm text-stone-500 mt-1">
+                    {activeNav === "channels" &&
+                      "Overview of all connected social and ad accounts in this workspace."}
+                    {activeNav === "sentiment" &&
+                      "Inspect live comments, direct messages, and sentiment classifications."}
+                    {activeNav === "audiences" &&
+                      "Build and sync zero-retention CRM & matched audiences to LinkedIn and Meta."}
+                    {activeNav === "settings" &&
+                      "Configure workspace preferences, BYOS storage defaults, and connected accounts."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {activeNav === "sentiment" && (
+                    <button
+                      type="button"
+                      onClick={() => router.push("/inbox")}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
+                    >
+                      Open Sentiment Inbox
+                    </button>
+                  )}
+                  {activeNav === "audiences" && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("linkedin")}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
+                    >
+                      Open LinkedIn Audience Builder
+                    </button>
+                  )}
+                  {(activeNav === "channels" || activeNav === "settings") && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("meta")}
+                      className="px-4 py-2.5 rounded-xl bg-white border border-orange-200 text-[#EA580C] text-xs font-semibold hover:bg-orange-50 cursor-pointer"
+                    >
+                      Manage Integrations
+                    </button>
+                  )}
+                  {activeNav === "settings" && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav("mongodb")}
+                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
+                    >
+                      BYOS Storage Connectors
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <ChannelTabBar
+                  value={selectedChannel}
+                  onChange={setSelectedChannel}
+                  connected={{
+                    facebook: metaState.facebookConnected,
+                    instagram: metaState.instagramConnected,
+                    linkedin: linkedInConnected,
+                  }}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+                <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
+                  <span className="text-stone-500 block mb-1">Meta Integration</span>
+                  <strong className="text-sm text-[#141210]">
+                    {metaState.metaConnected ? "Connected" : "Not Connected"}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
+                  <span className="text-stone-500 block mb-1">Facebook &amp; Instagram</span>
+                  <strong className="text-sm text-[#141210]">
+                    {metaState.facebookConnected ? "FB Active" : "FB Off"} ·{" "}
+                    {metaState.instagramConnected ? "IG Active" : "IG Off"}
+                  </strong>
+                </div>
+                <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-4">
+                  <span className="text-stone-500 block mb-1">Data Retention</span>
+                  <strong className="text-sm text-[#EA580C]">
+                    Zero-Retention BYOS
+                  </strong>
+                </div>
+              </div>
+            </section>
           )}
         </main>
       </div>

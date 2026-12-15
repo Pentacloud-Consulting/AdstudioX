@@ -12,6 +12,7 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Crop,
   ExternalLink,
   FileText,
   Film,
@@ -32,6 +33,12 @@ import SideBar, {
   DashboardNavId,
 } from "@/Frontend/DashBoard/Components/Side Bar";
 import TopBar from "@/Frontend/DashBoard/Components/Top Bar";
+import {
+  MediaSourceChoiceModal,
+  SaveToAssetsPromptModal,
+  type PendingAssetsPromptItem,
+} from "@/Frontend/Popup Messages/Assets popup";
+import CropImageModal from "./Tools/Crop image";
 
 type Platform = "facebook" | "instagram";
 type PlatformScope = "both" | "facebook" | "instagram";
@@ -210,6 +217,39 @@ export default function PublisherWorkspace() {
 
   // Action states
   const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [showMediaSourceChoice, setShowMediaSourceChoice] = useState(false);
+  const [pendingAssetsPrompt, setPendingAssetsPrompt] = useState<
+    PendingAssetsPromptItem[]
+  >([]);
+  const [savingToAssets, setSavingToAssets] = useState(false);
+  const [templateRatio, setTemplateRatio] = useState<string | null>(null);
+  const templateCssAspectRatio = useMemo(() => {
+    if (!templateRatio) return undefined;
+    const parts = templateRatio.split(":").map((n) => Number(n.trim()));
+    if (parts.length === 2 && parts[0] > 0 && parts[1] > 0) {
+      return `${parts[0]} / ${parts[1]}`;
+    }
+    return undefined;
+  }, [templateRatio]);
+  const [cropTarget, setCropTarget] = useState<{
+    file?: File;
+    imageUrl?: string;
+    fileName?: string;
+    replaceAssetId?: string;
+  } | null>(null);
+  const [showAssetsPicker, setShowAssetsPicker] = useState(false);
+  const [loadingLibraryAssets, setLoadingLibraryAssets] = useState(false);
+  const [libraryAssets, setLibraryAssets] = useState<
+    Array<{
+      id: string;
+      kind: "image" | "video" | "gif";
+      originalName: string;
+      mimeType: string;
+      sizeBytes: number;
+      previewUrl: string;
+      createdAt: string;
+    }>
+  >([]);
   const [savingDraft, setSavingDraft] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
@@ -371,6 +411,10 @@ export default function PublisherWorkspace() {
           const prefillCaption = params.get("caption");
           if (prefillCaption) {
             setContent((prev) => prev || prefillCaption);
+          }
+          const prefillRatio = params.get("ratio");
+          if (prefillRatio) {
+            setTemplateRatio(prefillRatio);
           }
           const prefillPlatform = params.get("platform");
           if (prefillPlatform === "instagram" && activeIg.length > 0) {
@@ -601,15 +645,16 @@ export default function PublisherWorkspace() {
     mediaAssets,
   ]);
 
-  const handleUploadFiles = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
+  const uploadMediaFiles = async (files: File[], replaceAssetId?: string) => {
+    if (files.length === 0) return;
     setUploadingMedia(true);
     setFeedbackError(null);
     setFeedbackSuccess(null);
 
     try {
       const form = new FormData();
-      Array.from(fileList).forEach((file) => form.append("files", file));
+      form.append("inAssetsLibrary", "false");
+      files.forEach((file) => form.append("files", file));
       const res = await fetch("/api/media/upload", {
         method: "POST",
         body: form,
@@ -624,7 +669,25 @@ export default function PublisherWorkspace() {
         return;
       }
       regenerateIdempotencyKey();
-      setMediaAssets((prev) => [...prev, ...(data.assets || [])]);
+      const uploadedList = data.assets || [];
+      if (replaceAssetId && uploadedList[0]) {
+        setMediaAssets((prev) =>
+          prev.map((m) => (m.id === replaceAssetId ? uploadedList[0] : m))
+        );
+      } else {
+        setMediaAssets((prev) => [...prev, ...uploadedList]);
+      }
+      if (uploadedList.length > 0) {
+        setPendingAssetsPrompt(
+          uploadedList.map((a) => ({
+            id: a.id,
+            originalName: a.originalName,
+            mimeType: a.mimeType,
+            mediaType: a.mediaType,
+            previewUrl: a.previewUrl,
+          }))
+        );
+      }
     } catch {
       setFeedbackError("Network error while uploading media.");
     } finally {
@@ -633,6 +696,23 @@ export default function PublisherWorkspace() {
         fileInputRef.current.value = "";
       }
     }
+  };
+
+  const handleUploadFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    if (
+      files.length === 1 &&
+      files[0].type.startsWith("image/") &&
+      files[0].type !== "image/gif"
+    ) {
+      setCropTarget({ file: files[0] });
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      return;
+    }
+    void uploadMediaFiles(files);
   };
 
   const moveMedia = (idx: number, direction: -1 | 1) => {
@@ -650,6 +730,84 @@ export default function PublisherWorkspace() {
   const removeMedia = (id: string) => {
     regenerateIdempotencyKey();
     setMediaAssets((prev) => prev.filter((m) => m.id !== id));
+  };
+
+  const handleSaveUploadedToAssets = async () => {
+    if (pendingAssetsPrompt.length === 0) return;
+    setSavingToAssets(true);
+    try {
+      const res = await fetch("/api/creative/assets", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          assetIds: pendingAssetsPrompt.map((item) => item.id),
+        }),
+      });
+      if (res.ok) {
+        setFeedbackSuccess("Saved to your Creative Studio → Assets Library as well.");
+      }
+    } catch {
+      // keep UI responsive
+    } finally {
+      setSavingToAssets(false);
+      setPendingAssetsPrompt([]);
+    }
+  };
+
+  const handleKeepForPostOnly = () => {
+    setPendingAssetsPrompt([]);
+  };
+
+  const openAssetsPicker = async () => {
+    setShowAssetsPicker(true);
+    setLoadingLibraryAssets(true);
+    try {
+      const res = await fetch("/api/creative/assets?kind=all", { cache: "no-store" });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        assets?: Array<{
+          id: string;
+          kind: "image" | "video" | "gif";
+          originalName: string;
+          mimeType: string;
+          sizeBytes: number;
+          previewUrl: string;
+          createdAt: string;
+        }>;
+      };
+      if (res.ok && data.ok) {
+        setLibraryAssets(data.assets ?? []);
+      }
+    } catch {
+      // keep modal responsive
+    } finally {
+      setLoadingLibraryAssets(false);
+    }
+  };
+
+  const attachFromAssetsLibrary = (item: {
+    id: string;
+    kind: "image" | "video" | "gif";
+    originalName: string;
+    mimeType: string;
+    sizeBytes: number;
+    previewUrl: string;
+    createdAt: string;
+  }) => {
+    const mapped: MediaAsset = {
+      id: item.id,
+      originalName: item.originalName,
+      mimeType: item.mimeType,
+      sizeBytes: item.sizeBytes,
+      mediaType: item.kind === "video" ? "video" : "image",
+      previewUrl: item.previewUrl,
+      createdAt: item.createdAt,
+    };
+    setMediaAssets((prev) => {
+      if (prev.some((m) => m.id === mapped.id)) return prev;
+      return [...prev, mapped].slice(0, 10);
+    });
+    setShowAssetsPicker(false);
   };
 
   const handleSaveDraft = async () => {
@@ -1570,8 +1728,21 @@ export default function PublisherWorkspace() {
                         ? "3. Instagram Media (Required)"
                         : "3. Shared Media Assets"}
                     </h2>
-                    <p className="text-xs text-stone-500">
-                      {platformScope === "facebook"
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      {templateRatio ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-[#FFF4EA] border border-orange-200 text-[10px] font-semibold text-[#EA580C]">
+                            Template Ratio: {templateRatio}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setTemplateRatio(null)}
+                            className="text-[10px] text-stone-400 hover:text-[#141210] underline cursor-pointer"
+                          >
+                            Unlock
+                          </button>
+                        </span>
+                      ) : platformScope === "facebook"
                         ? fbPostFormat === "video"
                           ? "Upload 1 MP4/MOV video or Reel for your Facebook Page."
                           : "Optional: attach photos, multi-image album (up to 10), or 1 video."
@@ -1589,14 +1760,14 @@ export default function PublisherWorkspace() {
                     ref={fileInputRef}
                     type="file"
                     multiple
-                    accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
+                    accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime"
                     onChange={(e) => handleUploadFiles(e.target.files)}
                     className="hidden"
                   />
                   <button
                     type="button"
                     disabled={uploadingMedia}
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => setShowMediaSourceChoice(true)}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#FFF9F4] border border-orange-200 hover:border-[#EA580C] text-xs font-semibold text-[#141210] hover:text-[#EA580C] disabled:opacity-50 cursor-pointer"
                   >
                     {uploadingMedia ? (
@@ -1611,7 +1782,7 @@ export default function PublisherWorkspace() {
                 {mediaAssets.length === 0 ? (
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => setShowMediaSourceChoice(true)}
                     className="w-full rounded-2xl border-2 border-dashed border-orange-200/90 hover:border-[#EA580C] bg-[#FFFBF7]/60 py-8 px-4 flex flex-col items-center justify-center gap-2 text-center transition-colors cursor-pointer"
                   >
                     <ImagePlus className="w-6 h-6 text-[#EA580C]" />
@@ -1629,31 +1800,68 @@ export default function PublisherWorkspace() {
                         key={asset.id}
                         className="group relative rounded-2xl border border-orange-200/80 bg-[#FFFBF7] overflow-hidden"
                       >
-                        <div className="aspect-square w-full bg-stone-100 relative overflow-hidden">
+                        <div
+                          style={
+                            templateCssAspectRatio
+                              ? { aspectRatio: templateCssAspectRatio }
+                              : undefined
+                          }
+                          className={`w-full bg-[#FFF4EA] relative overflow-hidden flex items-center justify-center ${
+                            templateCssAspectRatio ? "" : "min-h-[120px] max-h-56"
+                          }`}
+                        >
                           {asset.mediaType === "video" ? (
                             <video
                               src={asset.previewUrl}
                               controls
-                              className="w-full h-full object-cover"
+                              className={
+                                templateCssAspectRatio
+                                  ? "w-full h-full object-cover"
+                                  : "w-full max-h-56 object-contain"
+                              }
                             />
                           ) : (
                             <img
                               src={asset.previewUrl}
                               alt={asset.originalName}
-                              className="w-full h-full object-cover"
+                              className={
+                                templateCssAspectRatio
+                                  ? "w-full h-full object-cover"
+                                  : "w-full max-h-56 object-contain"
+                              }
                             />
                           )}
                           <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-[#141210]/75 text-white text-[10px] font-mono">
                             #{idx + 1}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => removeMedia(asset.id)}
-                            aria-label={`Remove ${asset.originalName}`}
-                            className="absolute top-2 right-2 w-6 h-6 rounded-full bg-white/95 text-stone-700 hover:text-red-600 shadow-sm flex items-center justify-center cursor-pointer"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                          <div className="absolute top-2 right-2 flex items-center gap-1">
+                            {asset.mediaType === "image" &&
+                              asset.mimeType !== "image/gif" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCropTarget({
+                                      imageUrl: asset.previewUrl,
+                                      fileName: asset.originalName,
+                                      replaceAssetId: asset.id,
+                                    })
+                                  }
+                                  title={`Crop ${asset.originalName}`}
+                                  aria-label={`Crop ${asset.originalName}`}
+                                  className="w-6 h-6 rounded-full bg-white/95 text-stone-700 hover:text-[#EA580C] shadow-sm flex items-center justify-center cursor-pointer"
+                                >
+                                  <Crop className="w-3 h-3" />
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              onClick={() => removeMedia(asset.id)}
+                              aria-label={`Remove ${asset.originalName}`}
+                              className="w-6 h-6 rounded-full bg-white/95 text-stone-700 hover:text-red-600 shadow-sm flex items-center justify-center cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
 
                         <div className="p-2 flex items-center justify-between gap-1 bg-white border-t border-orange-100">
@@ -2002,18 +2210,42 @@ export default function PublisherWorkspace() {
                         {mediaAssets.slice(0, 4).map((m, idx) => (
                           <div
                             key={m.id}
-                            className="relative aspect-video bg-stone-200 overflow-hidden"
+                            style={
+                              mediaAssets.length === 1 && templateCssAspectRatio
+                                ? { aspectRatio: templateCssAspectRatio }
+                                : undefined
+                            }
+                            className={`relative bg-[#FFF4EA] overflow-hidden flex items-center justify-center ${
+                              mediaAssets.length === 1
+                                ? templateCssAspectRatio
+                                  ? "w-full"
+                                  : "w-full max-h-[420px]"
+                                : "aspect-square"
+                            }`}
                           >
                             {m.mediaType === "video" ? (
                               <video
                                 src={m.previewUrl}
-                                className="w-full h-full object-cover"
+                                controls={mediaAssets.length === 1}
+                                className={
+                                  mediaAssets.length === 1
+                                    ? templateCssAspectRatio
+                                      ? "w-full h-full object-cover"
+                                      : "w-full max-h-[420px] object-contain"
+                                    : "w-full h-full object-cover"
+                                }
                               />
                             ) : (
                               <img
                                 src={m.previewUrl}
                                 alt={m.originalName}
-                                className="w-full h-full object-cover"
+                                className={
+                                  mediaAssets.length === 1
+                                    ? templateCssAspectRatio
+                                      ? "w-full h-full object-cover"
+                                      : "w-full max-h-[420px] object-contain"
+                                    : "w-full h-full object-cover"
+                                }
                               />
                             )}
                             {idx === 3 && mediaAssets.length > 4 && (
@@ -2059,7 +2291,20 @@ export default function PublisherWorkspace() {
                       )}
                     </div>
 
-                    <div className="relative aspect-square bg-stone-100 flex items-center justify-center overflow-hidden">
+                    <div
+                      style={
+                        templateCssAspectRatio
+                          ? { aspectRatio: templateCssAspectRatio }
+                          : undefined
+                      }
+                      className={`relative bg-[#FFF4EA] flex items-center justify-center overflow-hidden ${
+                        templateCssAspectRatio
+                          ? "w-full"
+                          : mediaAssets.length === 0
+                          ? "aspect-square"
+                          : "w-full max-h-[420px]"
+                      }`}
+                    >
                       {mediaAssets.length === 0 ? (
                         <div className="p-6 text-center text-xs text-stone-400">
                           Upload an image or video to preview Instagram Feed /
@@ -2069,13 +2314,21 @@ export default function PublisherWorkspace() {
                         <video
                           src={mediaAssets[safeCarouselIdx].previewUrl}
                           controls
-                          className="w-full h-full object-cover"
+                          className={
+                            templateCssAspectRatio
+                              ? "w-full h-full object-cover"
+                              : "w-full max-h-[420px] object-contain"
+                          }
                         />
                       ) : (
                         <img
                           src={mediaAssets[safeCarouselIdx]?.previewUrl}
                           alt="Instagram preview"
-                          className="w-full h-full object-cover"
+                          className={
+                            templateCssAspectRatio
+                              ? "w-full h-full object-cover"
+                              : "w-full max-h-[420px] object-contain"
+                          }
                         />
                       )}
 
@@ -2475,6 +2728,141 @@ export default function PublisherWorkspace() {
           </section>
         </main>
       </div>
+
+      <CropImageModal
+        file={cropTarget?.file ?? null}
+        imageUrl={cropTarget?.imageUrl ?? null}
+        fileName={cropTarget?.fileName}
+        allowSkip={Boolean(cropTarget?.file)}
+        lockedRatio={templateRatio}
+        defaultRatioId={
+          platformScope === "instagram"
+            ? igPostFormat === "reel"
+              ? "9:16"
+              : igPostFormat === "carousel"
+              ? "1:1"
+              : "4:5"
+            : "original"
+        }
+        onCancel={() => setCropTarget(null)}
+        onSkip={() => {
+          const original = cropTarget?.file;
+          setCropTarget(null);
+          if (original) {
+            void uploadMediaFiles([original]);
+          }
+        }}
+        onConfirm={(croppedFile) => {
+          const replaceId = cropTarget?.replaceAssetId;
+          setCropTarget(null);
+          void uploadMediaFiles([croppedFile], replaceId);
+        }}
+      />
+
+      <MediaSourceChoiceModal
+        open={showMediaSourceChoice}
+        onClose={() => setShowMediaSourceChoice(false)}
+        onChooseUpload={() => {
+          setShowMediaSourceChoice(false);
+          fileInputRef.current?.click();
+        }}
+        onChooseAssets={() => {
+          setShowMediaSourceChoice(false);
+          void openAssetsPicker();
+        }}
+      />
+
+      <SaveToAssetsPromptModal
+        items={pendingAssetsPrompt}
+        saving={savingToAssets}
+        onSaveToAssets={() => void handleSaveUploadedToAssets()}
+        onPostOnly={handleKeepForPostOnly}
+      />
+
+      {showAssetsPicker && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-3xl max-h-[82vh] rounded-[24px] bg-white border border-orange-200 shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-orange-100">
+              <div>
+                <h3 className="text-base font-semibold text-[#141210]">
+                  Pick from Assets Library
+                </h3>
+                <p className="text-xs text-stone-500">
+                  Select any image, video, or GIF uploaded in Creative Studio → Assets.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAssetsPicker(false)}
+                aria-label="Close assets picker"
+                className="p-2 rounded-xl border border-orange-200 text-stone-500 hover:text-[#141210] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto">
+              {loadingLibraryAssets ? (
+                <div className="flex items-center gap-2 py-8 text-sm text-stone-500">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#EA580C]" />
+                  Loading Assets Library...
+                </div>
+              ) : libraryAssets.length === 0 ? (
+                <div className="rounded-2xl bg-[#FFFBF7] border border-orange-100 p-8 text-center text-xs text-stone-500">
+                  No assets found yet. Upload media in Creative Studio → Assets or use Upload Media.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {libraryAssets.map((item) => {
+                    const alreadyAdded = mediaAssets.some((m) => m.id === item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => attachFromAssetsLibrary(item)}
+                        className={`group text-left rounded-2xl border overflow-hidden transition-all cursor-pointer ${
+                          alreadyAdded
+                            ? "border-[#EA580C] bg-[#FFF4EA]"
+                            : "border-orange-100 bg-[#FFFBF7] hover:border-[#EA580C]"
+                        }`}
+                      >
+                        <div className="h-36 bg-[#FFF4EA] flex items-center justify-center overflow-hidden">
+                          {item.kind === "video" ? (
+                            <video
+                              src={item.previewUrl}
+                              muted
+                              preload="metadata"
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <img
+                              src={item.previewUrl}
+                              alt={item.originalName}
+                              className="w-full h-full object-contain"
+                            />
+                          )}
+                        </div>
+                        <div className="p-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-[#141210] truncate">
+                            {item.originalName}
+                          </span>
+                          <span className="text-[10px] uppercase font-semibold text-[#EA580C] shrink-0">
+                            {alreadyAdded ? "Added" : item.kind}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

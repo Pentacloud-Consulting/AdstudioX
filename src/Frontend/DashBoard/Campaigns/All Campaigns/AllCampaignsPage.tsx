@@ -1,0 +1,508 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  CheckCircle2,
+  Loader2,
+  Megaphone,
+  PauseCircle,
+  Pencil,
+  PlayCircle,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import EditCampaignModal from "./EditCampaignModal";
+import ChannelTabBar, {
+  type ActiveChannelFilter,
+  type ChannelConnectionFlags,
+} from "@/Frontend/DashBoard/Components/ChannelTabBar";
+
+interface ConnectedTarget {
+  id: string;
+  platform: "facebook" | "instagram" | "linkedin";
+  name: string;
+  subtitle?: string;
+}
+
+interface CampaignItem {
+  id: string;
+  name: string;
+  objective: string;
+  campaignType: "organic" | "paid";
+  channel: "facebook" | "instagram" | "linkedin";
+  status: "active" | "inactive" | "scheduled" | "completed";
+  budget: number;
+  currency: string;
+  startDate: string;
+  endDate: string;
+  targetAccountId?: string;
+  targetAccountName?: string;
+}
+
+interface AllCampaignsPageProps {
+  connected?: ChannelConnectionFlags;
+  onOpenIntegration?: (channel: "fb" | "instagram" | "linkedin") => void;
+}
+
+export default function AllCampaignsPage({
+  connected,
+  onOpenIntegration,
+}: AllCampaignsPageProps) {
+  const [channel, setChannel] = useState<ActiveChannelFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "active" | "inactive" | "scheduled" | "completed"
+  >("all");
+  const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
+  const [targets, setTargets] = useState<ConnectedTarget[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [editingCampaign, setEditingCampaign] = useState<CampaignItem | null>(
+    null
+  );
+
+  const [name, setName] = useState("");
+  const [objective, setObjective] = useState("Brand Awareness & Engagement");
+  const [campaignType, setCampaignType] = useState<"organic" | "paid">("organic");
+  const [formChannel, setFormChannel] = useState<
+    "facebook" | "instagram" | "linkedin"
+  >("facebook");
+  const [targetId, setTargetId] = useState("");
+  const [budget, setBudget] = useState("0");
+  const [startDate, setStartDate] = useState(() =>
+    new Date().toISOString().slice(0, 10)
+  );
+  const [endDate, setEndDate] = useState(() =>
+    new Date(Date.now() + 14 * 86400_000).toISOString().slice(0, 10)
+  );
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const qs = new URLSearchParams({ channel, status: statusFilter });
+      const res = await fetch(`/api/campaigns?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        campaigns?: CampaignItem[];
+        connectedTargets?: ConnectedTarget[];
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Failed to load campaigns.");
+      }
+      setCampaigns(data.campaigns ?? []);
+      setTargets(data.connectedTargets ?? []);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "Failed to load campaigns.");
+    } finally {
+      setLoading(false);
+    }
+  }, [channel, statusFilter]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  const channelTargets = targets.filter((t) => t.platform === formChannel);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setErrorMsg(null);
+    try {
+      const selectedTarget = channelTargets.find((t) => t.id === targetId);
+      const res = await fetch("/api/campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          objective,
+          campaignType,
+          channel: formChannel,
+          status: "active",
+          budget: campaignType === "paid" ? Number(budget) || 0 : 0,
+          currency: "USD",
+          startDate,
+          endDate,
+          targetAccountId: selectedTarget?.id,
+          targetAccountName: selectedTarget?.name,
+        }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Could not create campaign.");
+      }
+      setName("");
+      setShowCreate(false);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "Could not create campaign."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleStatus = async (item: CampaignItem) => {
+    const nextStatus = item.status === "active" ? "inactive" : "active";
+    try {
+      const res = await fetch("/api/campaigns", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: item.id, status: nextStatus }),
+      });
+      if (res.ok) {
+        await loadData();
+      }
+    } catch {
+      // keep UI responsive
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    try {
+      const res = await fetch(`/api/campaigns?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        await loadData();
+      }
+    } catch {
+      // keep UI responsive
+    }
+  };
+
+  return (
+    <section className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)] space-y-6">
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-orange-100">
+        <div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9F4] border border-orange-200 text-[11px] font-semibold text-[#EA580C] mb-2">
+            <Megaphone className="w-3 h-3" />
+            Campaigns Manager
+          </span>
+          <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
+            All Campaigns
+          </h1>
+          <p className="text-sm text-stone-500 mt-1">
+            Create and manage Organic &amp; Paid campaigns wired to your connected Meta and LinkedIn accounts.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setShowCreate((v) => !v)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          <span>{showCreate ? "Close Form" : "New Campaign"}</span>
+        </button>
+      </header>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <ChannelTabBar
+          value={channel}
+          onChange={setChannel}
+          connected={connected}
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {(["all", "active", "inactive", "scheduled", "completed"] as const).map(
+            (st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setStatusFilter(st)}
+                className={`px-3 py-1.5 rounded-xl border font-semibold capitalize cursor-pointer ${
+                  statusFilter === st
+                    ? "bg-[#EA580C] text-white border-[#EA580C]"
+                    : "bg-[#FFFBF7] text-stone-600 border-orange-200 hover:border-orange-300"
+                }`}
+              >
+                {st}
+              </button>
+            )
+          )}
+        </div>
+      </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+        >
+          {errorMsg}
+        </div>
+      )}
+
+      {showCreate && (
+        <form
+          onSubmit={handleCreate}
+          className="rounded-2xl bg-[#FFFBF7] border border-orange-200/80 p-5 space-y-4"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label className="block font-semibold text-[#141210] mb-1">
+                Campaign Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Q4 Product Launch"
+                className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#141210] mb-1">
+                Campaign Type
+              </label>
+              <select
+                value={campaignType}
+                onChange={(e) =>
+                  setCampaignType(e.target.value as "organic" | "paid")
+                }
+                className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+              >
+                <option value="organic">Organic Social Campaign</option>
+                <option value="paid">Paid Ad Campaign</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#141210] mb-1">
+                Channel
+              </label>
+              <select
+                value={formChannel}
+                onChange={(e) => {
+                  setFormChannel(
+                    e.target.value as "facebook" | "instagram" | "linkedin"
+                  );
+                  setTargetId("");
+                }}
+                className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+              >
+                <option value="facebook">Facebook</option>
+                <option value="instagram">Instagram</option>
+                <option value="linkedin">LinkedIn</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#141210] mb-1">
+                Connected Account / Page
+              </label>
+              {channelTargets.length > 0 ? (
+                <select
+                  value={targetId}
+                  onChange={(e) => setTargetId(e.target.value)}
+                  className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+                >
+                  <option value="">Select connected account...</option>
+                  {channelTargets.map((t) => (
+                    <option key={`${t.platform}-${t.id}`} value={t.id}>
+                      {t.name} {t.subtitle ? `(${t.subtitle})` : ""}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOpenIntegration?.(
+                      formChannel === "facebook" ? "fb" : formChannel
+                    )
+                  }
+                  className="w-full text-left rounded-xl bg-white border border-orange-200 px-3 py-2 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                >
+                  No {formChannel} account connected — Connect now →
+                </button>
+              )}
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#141210] mb-1">
+                Start Date
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#141210] mb-1">
+                End Date
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-[#141210] mb-1">
+                Objective
+              </label>
+              <input
+                type="text"
+                required
+                value={objective}
+                onChange={(e) => setObjective(e.target.value)}
+                className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+              />
+            </div>
+
+            {campaignType === "paid" && (
+              <div>
+                <label className="block font-semibold text-[#141210] mb-1">
+                  Budget (USD)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={budget}
+                  onChange={(e) => setBudget(e.target.value)}
+                  className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCreate(false)}
+              className="px-4 py-2 rounded-xl border border-orange-200 text-xs font-semibold text-stone-600 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-[#EA580C] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+            >
+              {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              Save Campaign
+            </button>
+          </div>
+        </form>
+      )}
+
+      {loading ? (
+        <div className="flex items-center gap-2 py-8 text-sm text-stone-500">
+          <Loader2 className="w-4 h-4 animate-spin text-[#EA580C]" />
+          Loading campaigns...
+        </div>
+      ) : campaigns.length === 0 ? (
+        <div className="rounded-2xl bg-[#FFFBF7] border border-orange-100 p-8 text-center space-y-2">
+          <p className="text-sm font-semibold text-[#141210]">
+            No campaigns yet
+          </p>
+          <p className="text-xs text-stone-500">
+            Click &ldquo;New Campaign&rdquo; to create an Organic or Paid campaign connected to your Facebook, Instagram, or LinkedIn accounts.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {campaigns.map((camp) => (
+            <article
+              key={camp.id}
+              className="rounded-2xl bg-[#FFFBF7] border border-orange-100 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[#141210]">
+                    {camp.name}
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-orange-200 text-[11px] font-semibold capitalize text-[#EA580C]">
+                    {camp.channel}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-stone-200 text-[11px] font-medium capitalize text-stone-600">
+                    {camp.campaignType}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                      camp.status === "active"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-stone-100 text-stone-600 border border-stone-200"
+                    }`}
+                  >
+                    {camp.status}
+                  </span>
+                </div>
+                <p className="text-xs text-stone-500">
+                  {camp.objective} · {camp.startDate} → {camp.endDate}
+                  {camp.targetAccountName ? ` · Account: ${camp.targetAccountName}` : ""}
+                  {camp.campaignType === "paid" ? ` · Budget: ${camp.currency} ${camp.budget}` : ""}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setEditingCampaign(camp)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-orange-200 text-xs font-semibold text-[#141210] hover:border-[#EA580C] cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5 text-[#EA580C]" />
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleStatus(camp)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-orange-200 text-xs font-semibold text-[#141210] hover:border-[#EA580C] cursor-pointer"
+                >
+                  {camp.status === "active" ? (
+                    <>
+                      <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
+                      Pause
+                    </>
+                  ) : (
+                    <>
+                      <PlayCircle className="w-3.5 h-3.5 text-emerald-600" />
+                      Activate
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDelete(camp.id)}
+                  aria-label="Delete campaign"
+                  className="p-2 rounded-xl bg-white border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <p className="flex items-center gap-2 text-xs text-stone-500">
+        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+        Connected social targets detected: {targets.length} ({targets.map((t) => t.platform).filter((v, i, a) => a.indexOf(v) === i).join(", ") || "none yet"}).
+      </p>
+
+      {editingCampaign && (
+        <EditCampaignModal
+          campaign={editingCampaign}
+          targets={targets}
+          onClose={() => setEditingCampaign(null)}
+          onSaved={loadData}
+        />
+      )}
+    </section>
+  );
+}
+

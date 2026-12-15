@@ -144,6 +144,10 @@ export interface MediaAssetDoc {
   mimeType: string;
   sizeBytes: number;
   mediaType: "image" | "video";
+  width?: number;
+  height?: number;
+  aspectRatio?: number;
+  inAssetsLibrary?: boolean;
   createdAt: Date;
 }
 
