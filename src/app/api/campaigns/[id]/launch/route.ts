@@ -29,6 +29,7 @@ const launchSchema = z.object({
     .min(2, "Primary ad text is required.")
     .max(1000),
   headline: z.string().trim().min(2, "Headline is required.").max(120),
+  subtitle: z.string().trim().max(200).optional(),
   ctaType: z.enum([
     "SIGN_UP",
     "LEARN_MORE",
@@ -42,6 +43,9 @@ const launchSchema = z.object({
   destinationUrl: z.string().trim().max(500).optional(),
   countryCode: z.string().trim().length(2).optional(),
   activateImmediately: z.boolean().optional(),
+  placementTarget: z.enum(["facebook", "instagram", "both"]).optional(),
+  fbAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
+  igAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
 });
 
 export async function POST(

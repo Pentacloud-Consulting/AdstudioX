@@ -30,8 +30,12 @@ export interface CampaignRecord {
   mediaAssetId?: string;
   destinationUrl?: string;
   headline?: string;
+  subtitle?: string;
   primaryText?: string;
   ctaType?: string;
+  placementTarget?: "facebook" | "instagram" | "both";
+  fbAspectRatio?: "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
+  igAspectRatio?: "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
   remoteCampaignId?: string;
   remoteAdSetId?: string;
   remoteAdId?: string;
@@ -61,8 +65,12 @@ export interface CreateCampaignInput {
   mediaAssetId?: string;
   destinationUrl?: string;
   headline?: string;
+  subtitle?: string;
   primaryText?: string;
   ctaType?: string;
+  placementTarget?: "facebook" | "instagram" | "both";
+  fbAspectRatio?: "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
+  igAspectRatio?: "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
 }
 
 export interface UpdateCampaignInput {
@@ -86,8 +94,12 @@ export interface UpdateCampaignInput {
   mediaAssetId?: string;
   destinationUrl?: string;
   headline?: string;
+  subtitle?: string;
   primaryText?: string;
   ctaType?: string;
+  placementTarget?: "facebook" | "instagram" | "both";
+  fbAspectRatio?: "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
+  igAspectRatio?: "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
   remoteCampaignId?: string;
   remoteAdSetId?: string;
   remoteAdId?: string;

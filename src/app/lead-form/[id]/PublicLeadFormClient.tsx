@@ -14,6 +14,7 @@ interface PublicFormData {
   id: string;
   name: string;
   headline: string;
+  subtitle?: string;
   description: string;
   campaignName?: string;
   mediaPreviewUrl?: string;
@@ -123,20 +124,20 @@ export default function PublicLeadFormClient({ formId }: { formId: string }) {
     <main className="min-h-screen bg-[#FFFDF9] py-8 px-4 flex items-center justify-center">
       <div className="max-w-lg w-full rounded-[24px] bg-white border border-orange-200/80 overflow-hidden shadow-[0_18px_48px_-24px_rgba(234,88,12,0.22)]">
         {form.mediaPreviewUrl && (
-          <div className="bg-[#141210] max-h-72 overflow-hidden flex items-center justify-center">
+          <div className="bg-[#141210] max-h-80 overflow-hidden flex items-center justify-center">
             {form.mediaKind === "video" ? (
               <video
                 src={form.mediaPreviewUrl}
                 controls
                 playsInline
-                className="w-full max-h-72 object-contain"
+                className="w-full max-h-80 object-contain"
               />
             ) : (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={form.mediaPreviewUrl}
                 alt={form.headline}
-                className="w-full max-h-72 object-cover"
+                className="w-full max-h-80 h-auto object-contain"
               />
             )}
           </div>
@@ -162,6 +163,11 @@ export default function PublicLeadFormClient({ formId }: { formId: string }) {
                 <h1 className="text-2xl font-semibold text-[#141210]">
                   {form.headline}
                 </h1>
+                {form.subtitle && (
+                  <p className="text-xs font-semibold text-[#EA580C]">
+                    {form.subtitle}
+                  </p>
+                )}
                 {form.description && (
                   <p className="text-xs text-stone-600 leading-relaxed">
                     {form.description}

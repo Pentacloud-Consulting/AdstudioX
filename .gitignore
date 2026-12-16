@@ -44,3 +44,6 @@ next-env.d.ts
 
 # local media storage
 /.adstudiox-storage/
+
+# local reference copy excluded from git & deploys
+/public/AdstudioX/

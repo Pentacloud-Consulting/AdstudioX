@@ -1,4 +1,6 @@
 export type PaidLeadStatus = "new" | "contacted" | "qualified" | "archived";
+export type PaidPlacementTargetDto = "facebook" | "instagram" | "both";
+export type PaidAdAspectRatioDto = "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
 
 export interface LeadFormFieldDto {
   key: string;
@@ -14,12 +16,24 @@ export interface LeadFormDto {
   channel: "facebook" | "instagram" | "linkedin";
   name: string;
   headline: string;
+  subtitle?: string;
+  primaryText?: string;
   description: string;
   mediaAssetId?: string;
   mediaPreviewUrl?: string;
   mediaKind?: "image" | "video" | "gif";
   fields: LeadFormFieldDto[];
+  ctaType?:
+    | "SIGN_UP"
+    | "LEARN_MORE"
+    | "GET_QUOTE"
+    | "APPLY_NOW"
+    | "CONTACT_US"
+    | "SEND_MESSAGE";
   ctaLabel: string;
+  placementTarget?: PaidPlacementTargetDto;
+  fbAspectRatio?: PaidAdAspectRatioDto;
+  igAspectRatio?: PaidAdAspectRatioDto;
   privacyPolicyUrl?: string;
   thankYouMessage: string;
   metaFormId?: string;

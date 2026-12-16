@@ -27,12 +27,14 @@ import type {
 interface PaidLeadsPageProps {
   initialCampaignId?: string;
   fbPageIds?: Array<{ id: string; name: string }>;
+  igAccountName?: string;
   onBack?: () => void;
 }
 
 export default function PaidLeadsPage({
   initialCampaignId = "",
   fbPageIds = [],
+  igAccountName,
   onBack,
 }: PaidLeadsPageProps) {
   const [tab, setTab] = useState<"leads" | "forms">("leads");
@@ -285,6 +287,8 @@ export default function PaidLeadsPage({
           campaigns={campaigns}
           assets={assets}
           defaultCampaignId={campaignId}
+          fbPageName={fbPageIds[0]?.name}
+          igHandle={igAccountName}
           onChanged={reload}
         />
       )}

@@ -24,10 +24,25 @@ const createFormSchema = z.object({
   channel: z.enum(["facebook", "instagram", "linkedin"]).optional(),
   name: z.string().trim().min(2, "Form name is required.").max(120),
   headline: z.string().trim().min(2, "Form headline is required.").max(160),
+  subtitle: z.string().trim().max(200).optional(),
+  primaryText: z.string().trim().max(1000).optional(),
   description: z.string().trim().max(1000).optional(),
   mediaAssetId: z.string().trim().optional(),
   fields: z.array(fieldSchema).max(10).optional(),
+  ctaType: z
+    .enum([
+      "SIGN_UP",
+      "LEARN_MORE",
+      "GET_QUOTE",
+      "APPLY_NOW",
+      "CONTACT_US",
+      "SEND_MESSAGE",
+    ])
+    .optional(),
   ctaLabel: z.string().trim().max(40).optional(),
+  placementTarget: z.enum(["facebook", "instagram", "both"]).optional(),
+  fbAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
+  igAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
   privacyPolicyUrl: z.string().trim().max(300).optional(),
   thankYouMessage: z.string().trim().max(400).optional(),
 });

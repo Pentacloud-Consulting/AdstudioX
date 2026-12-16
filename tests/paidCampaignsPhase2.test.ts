@@ -185,6 +185,25 @@ describe("Phase 2 Paid Ads Backend", () => {
         ctaType: "LEARN_MORE",
       })
     ).rejects.toMatchObject({ code: "validation_error" });
+
+    await expect(
+      launchMetaPaidAdCampaign({
+        workspaceId: "ws1",
+        campaignId: "c1",
+        adAccountId: "act_123",
+        pageId: "p1",
+        dailyBudget: 500,
+        adObjective: "OUTCOME_TRAFFIC",
+        destinationUrl: "https://adstudiox.com",
+        mediaAssetId: "m1",
+        primaryText: "Run on both FB & IG",
+        headline: "Special Offer",
+        ctaType: "LEARN_MORE",
+        placementTarget: "both",
+        fbAspectRatio: "1:1",
+        igAspectRatio: "4:5",
+      })
+    ).rejects.toMatchObject({ code: "validation_error" });
   });
 
   it("includes paidMetrics summary in aggregated report BYOS export payload", () => {

@@ -1,9 +1,11 @@
 import type {
   LeadFormDto,
   LeadFormFieldDto,
+  PaidAdAspectRatioDto,
   PaidLeadDto,
   PaidLeadStatus,
   PaidLeadsOverviewDto,
+  PaidPlacementTargetDto,
 } from "../types/paidLeads.types";
 
 export async function fetchPaidLeadsOverviewApi(params: {
@@ -71,10 +73,22 @@ export async function createLeadFormApi(payload: {
   channel?: "facebook" | "instagram" | "linkedin";
   name: string;
   headline: string;
+  subtitle?: string;
+  primaryText?: string;
   description?: string;
   mediaAssetId?: string;
   fields?: LeadFormFieldDto[];
+  ctaType?:
+    | "SIGN_UP"
+    | "LEARN_MORE"
+    | "GET_QUOTE"
+    | "APPLY_NOW"
+    | "CONTACT_US"
+    | "SEND_MESSAGE";
   ctaLabel?: string;
+  placementTarget?: PaidPlacementTargetDto;
+  fbAspectRatio?: PaidAdAspectRatioDto;
+  igAspectRatio?: PaidAdAspectRatioDto;
   privacyPolicyUrl?: string;
   thankYouMessage?: string;
 }): Promise<{ ok: true; form: LeadFormDto } | { ok: false; message: string }> {

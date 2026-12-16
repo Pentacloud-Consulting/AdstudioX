@@ -580,6 +580,17 @@ export async function launchMetaPaidAdCampaign(
       400
     );
   }
+  if (
+    (input.placementTarget === "instagram" ||
+      input.placementTarget === "both") &&
+    !input.instagramActorId?.trim()
+  ) {
+    throw new CampaignAnalysisServiceError(
+      "validation_error",
+      "Select a connected Instagram Business account to run this ad on Instagram.",
+      400
+    );
+  }
 
   const { accessToken, grantedScopes } = await getWorkspaceMetaUserAuth(
     input.workspaceId
@@ -700,6 +711,22 @@ export async function launchMetaPaidAdCampaign(
       Math.max(100, Math.round(input.dailyBudget * 100))
     );
 
+    const targetingPayload: Record<string, unknown> = {
+      geo_locations: {
+        countries: [(input.countryCode || "IN").toUpperCase()],
+      },
+      age_min: 18,
+      age_max: 65,
+    };
+
+    if (input.placementTarget === "both") {
+      targetingPayload.publisher_platforms = ["facebook", "instagram"];
+    } else if (input.placementTarget === "instagram") {
+      targetingPayload.publisher_platforms = ["instagram"];
+    } else if (input.placementTarget === "facebook") {
+      targetingPayload.publisher_platforms = ["facebook"];
+    }
+
     const adSetBody = new URLSearchParams({
       name: `${input.headline.trim()} - AdSet`,
       campaign_id: campRes.id,
@@ -707,13 +734,7 @@ export async function launchMetaPaidAdCampaign(
       billing_event: "IMPRESSIONS",
       optimization_goal: optimizationGoal,
       bid_strategy: "LOWEST_COST_WITHOUT_CAP",
-      targeting: JSON.stringify({
-        geo_locations: {
-          countries: [(input.countryCode || "IN").toUpperCase()],
-        },
-        age_min: 18,
-        age_max: 65,
-      }),
+      targeting: JSON.stringify(targetingPayload),
       status: initialStatus,
     });
     if (input.adObjective === "OUTCOME_LEADS") {
@@ -741,9 +762,12 @@ export async function launchMetaPaidAdCampaign(
       value: ctaValue,
     };
 
+    const includeInstagramActor =
+      input.placementTarget !== "facebook" && Boolean(input.instagramActorId);
+
     const objectStorySpec: Record<string, unknown> = {
       page_id: input.pageId,
-      ...(input.instagramActorId
+      ...(includeInstagramActor
         ? { instagram_user_id: input.instagramActorId }
         : {}),
     };
@@ -752,6 +776,9 @@ export async function launchMetaPaidAdCampaign(
       objectStorySpec.video_data = {
         video_id: videoId,
         title: input.headline.trim(),
+        ...(input.subtitle?.trim()
+          ? { link_description: input.subtitle.trim() }
+          : {}),
         message: input.primaryText.trim(),
         call_to_action: callToAction,
       };
@@ -762,6 +789,9 @@ export async function launchMetaPaidAdCampaign(
           input.destinationUrl?.trim() ||
           `https://www.facebook.com/${input.pageId}`,
         name: input.headline.trim(),
+        ...(input.subtitle?.trim()
+          ? { description: input.subtitle.trim() }
+          : {}),
         message: input.primaryText.trim(),
         call_to_action: callToAction,
       };
@@ -811,8 +841,12 @@ export async function launchMetaPaidAdCampaign(
       mediaAssetId: input.mediaAssetId,
       destinationUrl: input.destinationUrl,
       headline: input.headline,
+      ...(input.subtitle ? { subtitle: input.subtitle } : {}),
       primaryText: input.primaryText,
       ctaType: input.ctaType,
+      ...(input.placementTarget ? { placementTarget: input.placementTarget } : {}),
+      ...(input.fbAspectRatio ? { fbAspectRatio: input.fbAspectRatio } : {}),
+      ...(input.igAspectRatio ? { igAspectRatio: input.igAspectRatio } : {}),
       remoteCampaignId: campRes.id,
       remoteAdSetId: adSetRes.id,
       remoteAdId: adRes.id,

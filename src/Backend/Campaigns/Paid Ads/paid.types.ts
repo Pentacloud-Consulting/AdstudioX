@@ -12,6 +12,10 @@ export type PaidCtaType =
   | "CONTACT_US"
   | "SEND_MESSAGE";
 
+export type PaidPlacementTarget = "facebook" | "instagram" | "both";
+
+export type PaidAdAspectRatio = "original" | "1:1" | "4:5" | "1.91:1" | "9:16";
+
 export interface MetaAdAccountItem {
   id: string; // act_<id>
   accountId: string;
@@ -105,12 +109,16 @@ export interface LaunchMetaPaidAdInput {
   mediaAssetId: string;
   primaryText: string;
   headline: string;
+  subtitle?: string;
   ctaType: PaidCtaType;
   leadFormId?: string;
   leadFormName?: string;
   destinationUrl?: string;
   countryCode?: string;
   activateImmediately?: boolean;
+  placementTarget?: PaidPlacementTarget;
+  fbAspectRatio?: PaidAdAspectRatio;
+  igAspectRatio?: PaidAdAspectRatio;
 }
 
 export interface LaunchMetaPaidAdResult {
@@ -139,12 +147,18 @@ export interface LeadFormRecord {
   channel: "facebook" | "instagram" | "linkedin";
   name: string;
   headline: string;
+  subtitle?: string;
+  primaryText?: string;
   description: string;
   mediaAssetId?: string;
   mediaPreviewUrl?: string;
   mediaKind?: "image" | "video" | "gif";
   fields: LeadFormField[];
+  ctaType?: PaidCtaType;
   ctaLabel: string;
+  placementTarget?: PaidPlacementTarget;
+  fbAspectRatio?: PaidAdAspectRatio;
+  igAspectRatio?: PaidAdAspectRatio;
   privacyPolicyUrl?: string;
   thankYouMessage: string;
   metaFormId?: string;
@@ -157,13 +171,19 @@ export interface PublicLeadFormDto {
   id: string;
   name: string;
   headline: string;
+  subtitle?: string;
+  primaryText?: string;
   description: string;
   campaignName?: string;
   channel: "facebook" | "instagram" | "linkedin";
   mediaPreviewUrl?: string;
   mediaKind?: "image" | "video" | "gif";
   fields: LeadFormField[];
+  ctaType?: PaidCtaType;
   ctaLabel: string;
+  placementTarget?: PaidPlacementTarget;
+  fbAspectRatio?: PaidAdAspectRatio;
+  igAspectRatio?: PaidAdAspectRatio;
   privacyPolicyUrl?: string;
   thankYouMessage: string;
 }

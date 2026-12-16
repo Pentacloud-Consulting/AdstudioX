@@ -288,12 +288,14 @@ export default function AllCampaignsPage({
   }
 
   if (subView.mode === "leads") {
+    const firstIg = targets.find((t) => t.platform === "instagram");
     return (
       <PaidLeadsPage
         initialCampaignId={subView.campaignId || ""}
         fbPageIds={targets
           .filter((t) => t.platform === "facebook")
           .map((t) => ({ id: t.id, name: t.name }))}
+        igAccountName={firstIg?.subtitle || firstIg?.name}
         onBack={() => setSubView({ mode: "list" })}
       />
     );
@@ -621,7 +623,7 @@ export default function AllCampaignsPage({
                     {camp.name}
                   </h3>
                   <span className="px-2 py-0.5 rounded-full bg-white border border-orange-200 text-[11px] font-semibold capitalize text-[#EA580C]">
-                    {camp.channel}
+                    {camp.placementTarget === "both" ? "FB + IG" : camp.channel}
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-white border border-stone-200 text-[11px] font-medium capitalize text-stone-600">
                     {camp.campaignType}

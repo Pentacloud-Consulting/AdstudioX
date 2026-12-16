@@ -142,8 +142,12 @@ export async function createCampaign(
     ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
     ...(input.destinationUrl ? { destinationUrl: input.destinationUrl } : {}),
     ...(input.headline ? { headline: input.headline } : {}),
+    ...(input.subtitle ? { subtitle: input.subtitle } : {}),
     ...(input.primaryText ? { primaryText: input.primaryText } : {}),
     ...(input.ctaType ? { ctaType: input.ctaType } : {}),
+    ...(input.placementTarget ? { placementTarget: input.placementTarget } : {}),
+    ...(input.fbAspectRatio ? { fbAspectRatio: input.fbAspectRatio } : {}),
+    ...(input.igAspectRatio ? { igAspectRatio: input.igAspectRatio } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -210,8 +214,18 @@ export async function updateCampaign(
   if (input.mediaAssetId !== undefined) setFields.mediaAssetId = input.mediaAssetId;
   if (input.destinationUrl !== undefined) setFields.destinationUrl = input.destinationUrl;
   if (input.headline !== undefined) setFields.headline = input.headline;
+  if (input.subtitle !== undefined) setFields.subtitle = input.subtitle;
   if (input.primaryText !== undefined) setFields.primaryText = input.primaryText;
   if (input.ctaType !== undefined) setFields.ctaType = input.ctaType;
+  if (input.placementTarget !== undefined) {
+    setFields.placementTarget = input.placementTarget;
+  }
+  if (input.fbAspectRatio !== undefined) {
+    setFields.fbAspectRatio = input.fbAspectRatio;
+  }
+  if (input.igAspectRatio !== undefined) {
+    setFields.igAspectRatio = input.igAspectRatio;
+  }
   if (input.remoteCampaignId !== undefined) {
     setFields.remoteCampaignId = input.remoteCampaignId;
   }

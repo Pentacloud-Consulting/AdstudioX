@@ -14,10 +14,13 @@ import { CampaignAnalysisServiceError } from "../Campaign Analysis/analysis.type
 import type {
   LeadFormField,
   LeadFormRecord,
+  PaidAdAspectRatio,
+  PaidCtaType,
   PaidDailyMetricPoint,
   PaidLeadRecord,
   PaidLeadStatus,
   PaidLeadsOverview,
+  PaidPlacementTarget,
   PublicLeadFormDto,
 } from "./paid.types";
 
@@ -76,10 +79,16 @@ export async function createLeadForm(input: {
   channel?: "facebook" | "instagram" | "linkedin";
   name: string;
   headline: string;
+  subtitle?: string;
+  primaryText?: string;
   description?: string;
   mediaAssetId?: string;
   fields?: LeadFormField[];
+  ctaType?: PaidCtaType;
   ctaLabel?: string;
+  placementTarget?: PaidPlacementTarget;
+  fbAspectRatio?: PaidAdAspectRatio;
+  igAspectRatio?: PaidAdAspectRatio;
   privacyPolicyUrl?: string;
   thankYouMessage?: string;
   metaFormId?: string;
@@ -116,6 +125,10 @@ export async function createLeadForm(input: {
     channel,
     name: input.name.trim(),
     headline: input.headline.trim(),
+    ...(input.subtitle?.trim() ? { subtitle: input.subtitle.trim() } : {}),
+    ...(input.primaryText?.trim()
+      ? { primaryText: input.primaryText.trim() }
+      : {}),
     description: (input.description ?? "").trim(),
     ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
     ...(assetPreview.url
@@ -125,7 +138,11 @@ export async function createLeadForm(input: {
       input.fields && input.fields.length > 0
         ? input.fields
         : DEFAULT_LEAD_FORM_FIELDS,
+    ctaType: input.ctaType ?? "SIGN_UP",
     ctaLabel: (input.ctaLabel || "Submit Details").trim(),
+    ...(input.placementTarget ? { placementTarget: input.placementTarget } : {}),
+    ...(input.fbAspectRatio ? { fbAspectRatio: input.fbAspectRatio } : {}),
+    ...(input.igAspectRatio ? { igAspectRatio: input.igAspectRatio } : {}),
     ...(input.privacyPolicyUrl?.trim()
       ? { privacyPolicyUrl: input.privacyPolicyUrl.trim() }
       : {}),
@@ -148,6 +165,15 @@ export async function createLeadForm(input: {
       campaignId: input.campaignId,
       leadFormId: record.id,
       leadFormName: record.name,
+      headline: record.headline,
+      ...(record.subtitle ? { subtitle: record.subtitle } : {}),
+      ...(record.primaryText ? { primaryText: record.primaryText } : {}),
+      ...(record.ctaType ? { ctaType: record.ctaType } : {}),
+      ...(record.placementTarget
+        ? { placementTarget: record.placementTarget }
+        : {}),
+      ...(record.fbAspectRatio ? { fbAspectRatio: record.fbAspectRatio } : {}),
+      ...(record.igAspectRatio ? { igAspectRatio: record.igAspectRatio } : {}),
       ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
     }).catch(() => {});
   }
@@ -186,13 +212,19 @@ export async function getPublicLeadFormById(
     id: doc.id,
     name: doc.name,
     headline: doc.headline,
+    ...(doc.subtitle ? { subtitle: doc.subtitle } : {}),
+    ...(doc.primaryText ? { primaryText: doc.primaryText } : {}),
     description: doc.description,
     campaignName: doc.campaignName,
     channel: doc.channel,
     mediaPreviewUrl: refreshedPreview.url ?? doc.mediaPreviewUrl,
     mediaKind: refreshedPreview.kind ?? doc.mediaKind,
     fields: doc.fields,
+    ctaType: doc.ctaType ?? "SIGN_UP",
     ctaLabel: doc.ctaLabel,
+    ...(doc.placementTarget ? { placementTarget: doc.placementTarget } : {}),
+    ...(doc.fbAspectRatio ? { fbAspectRatio: doc.fbAspectRatio } : {}),
+    ...(doc.igAspectRatio ? { igAspectRatio: doc.igAspectRatio } : {}),
     privacyPolicyUrl: doc.privacyPolicyUrl,
     thankYouMessage: doc.thankYouMessage,
   };

@@ -32,8 +32,12 @@ const createSchema = z.object({
   mediaAssetId: z.string().trim().optional(),
   destinationUrl: z.string().trim().max(500).optional(),
   headline: z.string().trim().max(120).optional(),
+  subtitle: z.string().trim().max(200).optional(),
   primaryText: z.string().trim().max(1000).optional(),
   ctaType: z.string().trim().max(40).optional(),
+  placementTarget: z.enum(["facebook", "instagram", "both"]).optional(),
+  fbAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
+  igAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
 });
 
 const patchSchema = z.object({
@@ -56,8 +60,12 @@ const patchSchema = z.object({
   mediaAssetId: z.string().trim().optional(),
   destinationUrl: z.string().trim().max(500).optional(),
   headline: z.string().trim().max(120).optional(),
+  subtitle: z.string().trim().max(200).optional(),
   primaryText: z.string().trim().max(1000).optional(),
   ctaType: z.string().trim().max(40).optional(),
+  placementTarget: z.enum(["facebook", "instagram", "both"]).optional(),
+  fbAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
+  igAspectRatio: z.enum(["original", "1:1", "4:5", "1.91:1", "9:16"]).optional(),
 });
 
 export async function GET(request: Request) {
