@@ -1,46 +1,46 @@
-import crypto from "crypto";
 import { NextResponse } from "next/server";
-import {
-  getAuthenticatedClientId,
-  isSecureRequest,
-  LINKEDIN_STATE_COOKIE_NAME,
-  LINKEDIN_STATE_TTL_SECONDS,
-} from "@/Backend/lib/linkedin/auth";
+import { getPublicAppOrigin, getRequestOrigin } from "@/Backend/Config/env";
+import { createLinkedInOAuthState } from "@/Backend/lib/linkedin/auth";
 import { buildLinkedInAuthorizationUrl } from "@/Backend/lib/linkedin/client";
-import { getRequestOrigin } from "@/Backend/Config/env";
-import { getLinkedInAppConfig } from "@/Backend/lib/linkedin/config";
+import { resolveLinkedInAppConfig } from "@/Backend/lib/linkedin/config";
+import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
+import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
+import { safeLog } from "@/Backend/Security/logger";
 
 export async function GET(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  const origin = getPublicAppOrigin(getRequestOrigin(request));
+  const url = new URL(request.url);
+  const nextFlag = url.searchParams.get("next");
 
   try {
-    const requestOrigin = getRequestOrigin(request);
-    const config = getLinkedInAppConfig("ads", requestOrigin);
-    const state = crypto.randomBytes(32).toString("base64url");
-    const authUrl = buildLinkedInAuthorizationUrl(config, state);
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "connect");
 
-    const response = NextResponse.redirect(authUrl);
-    response.cookies.set(LINKEDIN_STATE_COOKIE_NAME, state, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: isSecureRequest(request),
-      path: "/",
-      maxAge: LINKEDIN_STATE_TTL_SECONDS,
+    const config = resolveLinkedInAppConfig("ads", origin);
+    const state = await createLinkedInOAuthState({
+      workspaceId,
+      userId: ctx.userId,
+      appKey: "ads",
+      redirectUri: config.redirectUri,
+      nextFlag,
     });
-
-    return response;
+    const authUrl = buildLinkedInAuthorizationUrl(config, state);
+    return NextResponse.redirect(authUrl);
   } catch (err) {
-    console.error(
-      "[linkedin-ads] Failed to initialize OAuth connect:",
-      err instanceof Error ? err.name : "unknown"
-    );
-    const target = new URL("/dashboard?tab=linkedin", getRequestOrigin(request));
+    if (
+      err instanceof Error &&
+      (err.name === "UnauthorizedError" ||
+        err.name === "ForbiddenError" ||
+        err.name === "DatabaseConfigurationError")
+    ) {
+      return linkedInRouteError(err);
+    }
+
+    safeLog("error", "linkedin.ads.oauth_init_failed", {
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+    const target = new URL("/dashboard?tab=linkedin", origin);
     target.searchParams.set("linkedin", "error");
     target.searchParams.set("reason", "oauth_not_configured");
     return NextResponse.redirect(target);

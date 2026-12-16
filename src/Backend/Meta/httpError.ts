@@ -3,6 +3,7 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from "@/Backend/Auth/workspaceSession";
+import { ClientByosStorageRequiredError } from "@/Backend/DB/clientByosDb";
 import { DatabaseConfigurationError } from "@/Backend/DB/mongodb";
 import { MetaApiError } from "@/Backend/Meta/graphClient";
 import { safeLog } from "@/Backend/Security/logger";
@@ -24,7 +25,10 @@ export function handleApiError(err: unknown, contextEvent: string): NextResponse
   if (err instanceof ForbiddenError) {
     return NextResponse.json({ error: err.message }, { status: 403 });
   }
-  if (err instanceof DatabaseConfigurationError) {
+  if (
+    err instanceof DatabaseConfigurationError ||
+    err instanceof ClientByosStorageRequiredError
+  ) {
     return NextResponse.json({ error: err.message }, { status: 503 });
   }
   if (err instanceof MetaApiError) {

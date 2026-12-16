@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
   CheckCircle2,
+  Eye,
   Loader2,
   Share2,
   Users,
@@ -12,18 +13,34 @@ import { getLinkedInConnectAction } from "@/Backend/lib/linkedin/feed-utils";
 import LinkedInAudienceBuilder, {
   type BuilderAdAccount,
 } from "@/Frontend/DashBoard/DashBoard/Linkedin/LinkedInAudienceBuilder";
+import LinkedInAdReportPanel, {
+  type AdReportData,
+} from "@/Frontend/DashBoard/Components/LinkedInAdReportPanel";
 import LinkedInCommunityPanel, {
   type LinkedInCommunityStatus,
   type LinkedInMemberStatus,
 } from "@/Frontend/DashBoard/Components/LinkedInCommunityPanel";
 
+interface LinkedInPermissions {
+  canConnect: boolean;
+  canDisconnect: boolean;
+  canPublish: boolean;
+  canComment: boolean;
+  canViewAnalytics: boolean;
+  canManageAudiences: boolean;
+}
+
 interface LinkedInStatus {
   ok: boolean;
   devMode?: boolean;
   memberEnabled?: boolean;
+  role?: string;
+  permissions?: LinkedInPermissions;
   connected: boolean;
   status: string;
   grantedScopes: string[];
+  connectedByUserId?: string | null;
+  connectedAt?: string | null;
   accessTokenExpiresAt: string | null;
   hasRefreshToken: boolean;
   adAccounts: BuilderAdAccount[];
@@ -55,12 +72,25 @@ export default function LinkedInAdsIntegration() {
   const [selectedAccount, setSelectedAccount] =
     useState<BuilderAdAccount | null>(null);
   const [reportAccountId, setReportAccountId] = useState<string | null>(null);
+  const [viewReportAccountId, setViewReportAccountId] = useState<string | null>(
+    null
+  );
+  const [reportCache, setReportCache] = useState<Record<string, AdReportData>>(
+    {}
+  );
   const [reportMessage, setReportMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const [linkedInTab, setLinkedInTab] = useState<
     "connections" | "ads" | "pages"
   >("connections");
+
+  const handleCacheReport = useCallback(
+    (key: string, report: AdReportData) => {
+      setReportCache((prev) => ({ ...prev, [key]: report }));
+    },
+    []
+  );
 
   const fetchStatus = useCallback(async () => {
     const response = await fetch("/api/integrations/linkedin/status", {
@@ -114,17 +144,33 @@ export default function LinkedInAdsIntegration() {
           setReportMessage("LinkedIn Pages connected.");
         } else if (memberStatus === "connected") {
           setReportMessage("LinkedIn Personal Profile connected.");
-        } else if (callbackStatus === "error") {
-          const reason =
-            callbackUrl.searchParams.get("reason") || "unknown error";
-          const detail = callbackUrl.searchParams.get("detail");
-          setErrorMessage(
-            reason === "oauth_not_configured"
-              ? "LinkedIn OAuth is not configured for this deployment. Set LINKEDIN_ADS_CLIENT_ID and LINKEDIN_ADS_CLIENT_SECRET to valid LinkedIn app credentials in the deployment environment, then redeploy (or restart the local dev server)."
-              : detail
-                ? `LinkedIn connection failed (${reason}): ${detail}`
-                : `LinkedIn connection failed (${reason}).`
-          );
+        } else if (
+          callbackStatus === "error" ||
+          communityStatus === "error" ||
+          memberStatus === "error"
+        ) {
+          const reason = callbackUrl.searchParams.get("reason") || "";
+          if (reason === "forbidden") {
+            setErrorMessage(
+              "You do not have permission to connect LinkedIn in this workspace."
+            );
+          } else if (
+            reason === "oauth_not_configured" ||
+            reason === "config_error"
+          ) {
+            setErrorMessage(
+              "LinkedIn is not set up on this server yet. Please contact your administrator."
+            );
+          } else if (
+            reason === "user_cancelled_authorize" ||
+            reason === "access_denied"
+          ) {
+            setErrorMessage("LinkedIn authorization was cancelled.");
+          } else {
+            setErrorMessage(
+              "Could not complete the LinkedIn connection. Please try again."
+            );
+          }
         }
 
         if (callbackStatus || communityStatus || memberStatus) {
@@ -175,6 +221,8 @@ export default function LinkedInAdsIntegration() {
       }
       if (appKey === "ads") {
         setSelectedAccount(null);
+        setViewReportAccountId(null);
+        setReportCache({});
       }
       setReportMessage(
         appKey === "ads"
@@ -234,7 +282,7 @@ export default function LinkedInAdsIntegration() {
       <header className="pb-6 border-b border-orange-100">
         <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF9F4] border border-orange-200 text-[11px] font-semibold text-[#EA580C] mb-3">
           <Share2 className="w-3 h-3" />
-          LinkedIn /rest API
+          LinkedIn Integration
         </span>
         <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
           LinkedIn Pages &amp; Campaign Manager
@@ -286,7 +334,7 @@ export default function LinkedInAdsIntegration() {
         </div>
       )}
 
-      {loading ? (
+      {loading && !status ? (
         <div className="flex items-center gap-2 py-8 text-sm text-stone-500">
           <Loader2 className="w-4 h-4 animate-spin text-[#EA580C]" />
           Loading LinkedIn status...
@@ -312,12 +360,18 @@ export default function LinkedInAdsIntegration() {
                   </div>
                   <button
                     type="button"
+                    disabled={status?.permissions?.canConnect === false}
                     onClick={() => {
                       if (connectAction.href) {
                         window.location.href = connectAction.href;
                       }
                     }}
-                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer shrink-0"
+                    title={
+                      status?.permissions?.canConnect === false
+                        ? "Only workspace owners and admins can connect LinkedIn."
+                        : undefined
+                    }
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Connect LinkedIn
                   </button>
@@ -333,24 +387,55 @@ export default function LinkedInAdsIntegration() {
                       </p>
                       <p className="text-stone-500 mt-0.5">
                         Status:{" "}
-                        <strong>
+                        <strong
+                          className={
+                            status?.status === "needs_reconnect"
+                              ? "text-amber-700"
+                              : undefined
+                          }
+                        >
                           {status?.connected
                             ? "Connected"
                             : status?.status === "needs_reconnect"
-                              ? "Reconnect Required"
+                              ? "Reconnect Needed"
                               : "Not Connected"}
                         </strong>
                       </p>
+                      {status?.connectedAt && (
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Connected{" "}
+                          {new Date(status.connectedAt).toLocaleDateString()}
+                          {status.connectedByUserId
+                            ? ` by ${status.connectedByUserId}`
+                            : ""}
+                        </p>
+                      )}
                     </div>
-                    {status?.connected && (
+                    {status?.connected ? (
                       <button
                         type="button"
-                        disabled={adsDisconnectBusy}
+                        disabled={
+                          adsDisconnectBusy ||
+                          status?.permissions?.canDisconnect === false
+                        }
                         onClick={() => void handleDisconnectApp("ads")}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-semibold text-red-700 cursor-pointer disabled:opacity-60"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-semibold text-red-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {adsDisconnectBusy ? "Disconnecting..." : "Disconnect"}
                       </button>
+                    ) : (
+                      status?.status === "needs_reconnect" &&
+                      status?.permissions?.canConnect !== false && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            window.location.href = "/v1/auth/linkedin";
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 font-semibold text-amber-800 cursor-pointer"
+                        >
+                          Reconnect
+                        </button>
+                      )
                     )}
                   </div>
                 </div>
@@ -363,26 +448,59 @@ export default function LinkedInAdsIntegration() {
                       </p>
                       <p className="text-stone-500 mt-0.5">
                         Status:{" "}
-                        <strong>
+                        <strong
+                          className={
+                            status?.community?.status === "needs_reconnect"
+                              ? "text-amber-700"
+                              : undefined
+                          }
+                        >
                           {status?.community?.connected
                             ? "Connected"
                             : status?.community?.status === "needs_reconnect"
-                              ? "Reconnect Required"
+                              ? "Reconnect Needed"
                               : "Not Connected"}
                         </strong>
                       </p>
+                      {status?.community?.connectedAt && (
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Connected{" "}
+                          {new Date(
+                            status.community.connectedAt
+                          ).toLocaleDateString()}
+                          {status.community.connectedByUserId
+                            ? ` by ${status.community.connectedByUserId}`
+                            : ""}
+                        </p>
+                      )}
                     </div>
-                    {status?.community?.connected && (
+                    {status?.community?.connected ? (
                       <button
                         type="button"
-                        disabled={communityDisconnectBusy}
+                        disabled={
+                          communityDisconnectBusy ||
+                          status?.permissions?.canDisconnect === false
+                        }
                         onClick={() => void handleDisconnectApp("community")}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-semibold text-red-700 cursor-pointer disabled:opacity-60"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-semibold text-red-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {communityDisconnectBusy
                           ? "Disconnecting..."
                           : "Disconnect"}
                       </button>
+                    ) : (
+                      status?.community?.status === "needs_reconnect" &&
+                      status?.permissions?.canConnect !== false && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            window.location.href = "/v1/auth/linkedin/community";
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-300 font-semibold text-amber-800 cursor-pointer"
+                        >
+                          Reconnect
+                        </button>
+                      )
                     )}
                   </div>
                   {status?.community?.connected &&
@@ -409,21 +527,41 @@ export default function LinkedInAdsIntegration() {
                       </p>
                       <p className="text-stone-500 mt-0.5">
                         Status:{" "}
-                        <strong>
+                        <strong
+                          className={
+                            status?.member?.status === "needs_reconnect"
+                              ? "text-amber-700"
+                              : undefined
+                          }
+                        >
                           {status?.member?.connected
                             ? "Connected"
                             : status?.member?.status === "needs_reconnect"
-                              ? "Reconnect Required"
+                              ? "Reconnect Needed"
                               : "Not Connected"}
                         </strong>
                       </p>
+                      {status?.member?.connectedAt && (
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Connected{" "}
+                          {new Date(
+                            status.member.connectedAt
+                          ).toLocaleDateString()}
+                          {status.member.connectedByUserId
+                            ? ` by ${status.member.connectedByUserId}`
+                            : ""}
+                        </p>
+                      )}
                     </div>
                     {status?.member?.connected ? (
                       <button
                         type="button"
-                        disabled={memberDisconnectBusy}
+                        disabled={
+                          memberDisconnectBusy ||
+                          status?.permissions?.canDisconnect === false
+                        }
                         onClick={() => void handleDisconnectApp("member")}
-                        className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-semibold text-red-700 cursor-pointer disabled:opacity-60"
+                        className="px-3 py-1.5 rounded-lg bg-white border border-red-200 font-semibold text-red-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {memberDisconnectBusy
                           ? "Disconnecting..."
@@ -432,12 +570,15 @@ export default function LinkedInAdsIntegration() {
                     ) : (
                       <button
                         type="button"
+                        disabled={status?.permissions?.canConnect === false}
                         onClick={() => {
                           window.location.href = "/v1/auth/linkedin/member";
                         }}
-                        className="px-4 py-1.5 rounded-lg bg-white border border-orange-300 font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                        className="px-4 py-1.5 rounded-lg bg-white border border-orange-300 font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Connect Personal Profile
+                        {status?.member?.status === "needs_reconnect"
+                          ? "Reconnect Personal Profile"
+                          : "Connect Personal Profile"}
                       </button>
                     )}
                   </div>
@@ -517,6 +658,7 @@ export default function LinkedInAdsIntegration() {
                         <div className="flex flex-wrap gap-2">
                           <button
                             type="button"
+                            disabled={status?.permissions?.canManageAudiences === false}
                             onClick={() =>
                               setSelectedAccount((current) =>
                                 current?.accountId === account.accountId
@@ -524,10 +666,40 @@ export default function LinkedInAdsIntegration() {
                                   : account
                               )
                             }
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold cursor-pointer"
+                            title={
+                              status?.permissions?.canManageAudiences === false
+                                ? "Only workspace owners and admins can manage audiences."
+                                : undefined
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <Users className="w-3.5 h-3.5" />
                             Build Audience
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setViewReportAccountId((current) =>
+                                current === account.accountId
+                                  ? null
+                                  : account.accountId
+                              )
+                            }
+                            disabled={
+                              status?.permissions?.canViewAnalytics === false ||
+                              !status.grantedScopes.includes("r_ads_reporting")
+                            }
+                            title={
+                              status?.permissions?.canViewAnalytics === false
+                                ? "You don't have permission to view reports"
+                                : undefined
+                            }
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-orange-200 text-[#141210] text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-[#EA580C]" />
+                            {viewReportAccountId === account.accountId
+                              ? "Hide report"
+                              : "View report"}
                           </button>
                           <button
                             type="button"
@@ -551,15 +723,27 @@ export default function LinkedInAdsIntegration() {
                       </div>
                       {!status.grantedScopes.includes("r_ads_reporting") && (
                         <p className="text-xs text-stone-500 mt-2">
-                          Reporting export is disabled because the token lacks
-                          the reporting scope.
+                          Reporting export is unavailable for this connection.
+                          Please reconnect LinkedIn with reporting access.
                         </p>
+                      )}
+                      {viewReportAccountId === account.accountId && (
+                        <LinkedInAdReportPanel
+                          accountId={account.accountId}
+                          accountName={account.name}
+                          accountCurrency={account.currency}
+                          days={days}
+                          cachedReport={
+                            reportCache[`${account.accountId}:${days}`]
+                          }
+                          onCacheReport={handleCacheReport}
+                          onClose={() => setViewReportAccountId(null)}
+                        />
                       )}
                       {selectedAccount?.accountId === account.accountId && (
                         <div className="mt-4">
                           <LinkedInAudienceBuilder
                             account={account}
-                            guardedCompanyAccountName=""
                             onClose={() => setSelectedAccount(null)}
                           />
                         </div>
@@ -578,6 +762,9 @@ export default function LinkedInAdsIntegration() {
               member={status?.member ?? null}
               memberEnabled={Boolean(status?.memberEnabled)}
               devMode={Boolean(status?.devMode)}
+              canPublish={status?.permissions?.canPublish ?? true}
+              canComment={status?.permissions?.canComment ?? true}
+              canConnect={status?.permissions?.canConnect ?? true}
               onRefreshStatus={loadStatus}
               onGoToConnections={() => setLinkedInTab("connections")}
             />

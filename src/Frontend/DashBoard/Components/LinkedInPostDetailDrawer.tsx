@@ -38,6 +38,9 @@ export interface DrawerCommentItem {
   text: string;
   authorUrn: string;
   likeCount: number | null;
+  authorName?: string;
+  authorType?: "organization" | "person" | "unknown";
+  isOwnPage?: boolean;
 }
 
 const REACTION_META: Array<{
@@ -98,6 +101,7 @@ export function renderReactionBadges(
 
 interface LinkedInPostDetailDrawerProps {
   post: FeedPostItem | null;
+  organizationId?: string;
   authorName: string;
   authorAvatar: React.ReactNode;
   isMemberMode: boolean;
@@ -137,6 +141,7 @@ interface LinkedInPostDetailDrawerProps {
 
 export default function LinkedInPostDetailDrawer({
   post,
+  organizationId,
   authorName,
   authorAvatar,
   isMemberMode,
@@ -179,6 +184,22 @@ export default function LinkedInPostDetailDrawer({
   const [repostThoughts, setRepostThoughts] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [commentSubmitting, setCommentSubmitting] = useState(false);
+  const [sentimentDays, setSentimentDays] = useState<7 | 30 | 90>(30);
+  const [sentimentLoading, setSentimentLoading] = useState(false);
+  const [sentimentState, setSentimentState] = useState<{
+    postUrn: string;
+    data: {
+      positive: number;
+      neutral: number;
+      negative: number;
+      total: number;
+      reactionCounts: Record<string, number>;
+      totalReactions: number;
+      overallMood: "Mostly positive" | "Mixed" | "Mostly negative" | "Not enough data";
+      windowDays: 7 | 30 | 90;
+    } | null;
+    error: string | null;
+  }>({ postUrn: "", data: null, error: null });
 
   const handleClose = () => {
     setEditing(false);
@@ -190,7 +211,58 @@ export default function LinkedInPostDetailDrawer({
     setEditingCommentText("");
     setShowRepostBox(false);
     setRepostThoughts("");
+    setSentimentState({ postUrn: "", data: null, error: null });
     onClose();
+  };
+
+  const handleAnalyzeSentiment = async () => {
+    if (!post || !organizationId || sentimentLoading) return;
+    setSentimentLoading(true);
+    setSentimentState({ postUrn: post.postUrn, data: null, error: null });
+    try {
+      const res = await fetch(
+        `/api/integrations/linkedin/community/sentiment?organizationId=${encodeURIComponent(
+          organizationId
+        )}&postUrn=${encodeURIComponent(post.postUrn)}&days=${sentimentDays}`,
+        { cache: "no-store" }
+      );
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        sentiment?: {
+          positive: number;
+          neutral: number;
+          negative: number;
+          total: number;
+          reactionCounts: Record<string, number>;
+          totalReactions: number;
+          overallMood: "Mostly positive" | "Mixed" | "Mostly negative" | "Not enough data";
+          windowDays: 7 | 30 | 90;
+        };
+      };
+      if (!res.ok || !payload.ok || !payload.sentiment) {
+        setSentimentState({
+          postUrn: post.postUrn,
+          data: null,
+          error:
+            payload.error || "Unable to analyze sentiment right now.",
+        });
+        return;
+      }
+      setSentimentState({
+        postUrn: post.postUrn,
+        data: payload.sentiment,
+        error: null,
+      });
+    } catch {
+      setSentimentState({
+        postUrn: post.postUrn,
+        data: null,
+        error: "Unable to analyze sentiment right now.",
+      });
+    } finally {
+      setSentimentLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -501,6 +573,122 @@ export default function LinkedInPostDetailDrawer({
             </div>
           )}
 
+          {!isMemberMode && !isDraft && organizationId && (
+            <div className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-[#141210]">
+                  Comment &amp; Reaction Sentiment
+                </p>
+                <div className="flex items-center gap-1.5">
+                  {([7, 30, 90] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setSentimentDays(opt)}
+                      className={`px-2 py-0.5 rounded border text-[11px] font-medium cursor-pointer ${
+                        sentimentDays === opt
+                          ? "bg-[#EA580C] text-white border-[#EA580C]"
+                          : "bg-white text-stone-600 border-orange-200"
+                      }`}
+                    >
+                      {opt}d
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={sentimentLoading}
+                    onClick={() => void handleAnalyzeSentiment()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-orange-200 text-[11px] font-semibold text-[#141210] hover:border-[#EA580C] disabled:opacity-50 cursor-pointer"
+                  >
+                    {sentimentLoading && (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    )}
+                    <span>Analyze sentiment</span>
+                  </button>
+                </div>
+              </div>
+
+              {sentimentState.postUrn === post.postUrn && sentimentState.error && (
+                <p className="text-[11px] text-red-700" role="alert">
+                  {sentimentState.error}
+                </p>
+              )}
+
+              {sentimentState.postUrn === post.postUrn && sentimentState.data && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-stone-500">
+                      Overall mood ({sentimentState.data.windowDays}d):
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        sentimentState.data.overallMood === "Mostly positive"
+                          ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                          : sentimentState.data.overallMood === "Mostly negative"
+                            ? "bg-red-50 text-red-700 border-red-200"
+                            : sentimentState.data.overallMood === "Not enough data"
+                              ? "bg-stone-50 text-stone-600 border-stone-200"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                      }`}
+                    >
+                      {sentimentState.data.overallMood}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg bg-white border border-orange-100 px-2 py-1.5">
+                      <p className="text-[10px] text-stone-500">Positive</p>
+                      <p className="text-xs font-semibold text-emerald-700">
+                        {sentimentState.data.positive}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white border border-orange-100 px-2 py-1.5">
+                      <p className="text-[10px] text-stone-500">Neutral</p>
+                      <p className="text-xs font-semibold text-stone-700">
+                        {sentimentState.data.neutral}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white border border-orange-100 px-2 py-1.5">
+                      <p className="text-[10px] text-stone-500">Negative</p>
+                      <p className="text-xs font-semibold text-red-700">
+                        {sentimentState.data.negative}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                    <span className="text-stone-500">Reactions (all time):</span>
+                    {sentimentState.data.totalReactions === 0 ? (
+                      <span>0</span>
+                    ) : (
+                      Object.entries(sentimentState.data.reactionCounts).map(
+                        ([type, count]) => {
+                          const meta = REACTION_META.find(
+                            (r) => r.type === type
+                          );
+                          return (
+                            <span
+                              key={type}
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-orange-100"
+                            >
+                              <span>{meta?.emoji ?? "👍"}</span>
+                              <span>{meta?.label ?? type}:</span>
+                              <strong>{count}</strong>
+                            </span>
+                          );
+                        }
+                      )
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <p className="text-[10px] text-stone-400">
+                Basic word-based analysis, English and Hinglish. May miss sarcasm.
+              </p>
+            </div>
+          )}
+
           {/* Action bar */}
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -679,7 +867,22 @@ export default function LinkedInPostDetailDrawer({
                     className="rounded-xl bg-[#FFFBF7] border border-orange-100 p-3 space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px] text-stone-500">
-                      <span>
+                      <span className="min-w-0 truncate">
+                        <strong
+                          className={`font-semibold ${
+                            c.isOwnPage ? "text-[#EA580C]" : "text-[#141210]"
+                          }`}
+                          title={
+                            c.authorType === "person"
+                              ? "LinkedIn does not share members' names with Page management apps."
+                              : undefined
+                          }
+                        >
+                          {c.isOwnPage
+                            ? `${authorName} (your Page)`
+                            : c.authorName ?? "LinkedIn member"}
+                        </strong>
+                        {" · "}
                         {c.createdAt
                           ? new Date(c.createdAt).toLocaleString()
                           : "Comment"}
@@ -753,7 +956,12 @@ export default function LinkedInPostDetailDrawer({
                       >
                         Reply
                       </button>
-                      {onEditComment && (
+                      {/* LinkedIn only lets a Page edit comments it wrote itself. */}
+                      {onEditComment &&
+                        (c.isOwnPage ||
+                          (organizationId &&
+                            c.authorUrn ===
+                              `urn:li:organization:${organizationId}`)) && (
                         <button
                           type="button"
                           onClick={() => {

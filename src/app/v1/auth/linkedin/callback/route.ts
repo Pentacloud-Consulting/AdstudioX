@@ -1,93 +1,107 @@
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getRequestOrigin } from "@/Backend/Config/env";
-import { encryptToken } from "@/Backend/lib/crypto/tokens";
 import {
-  getAuthenticatedClientId,
-  isSecureRequest,
-  LINKEDIN_STATE_COOKIE_NAME,
-  safeVerifyState,
+  ForbiddenError,
+  UnauthorizedError,
+} from "@/Backend/Auth/workspaceSession";
+import { getPublicAppOrigin, getRequestOrigin } from "@/Backend/Config/env";
+import { recordLinkedInAuditEvent } from "@/Backend/lib/linkedin/audit";
+import {
+  consumeLinkedInOAuthState,
+  resolvePostAdsConnectRedirect,
 } from "@/Backend/lib/linkedin/auth";
 import { exchangeCodeForToken, getAdAccounts } from "@/Backend/lib/linkedin/client";
 import {
-  getLinkedInAppConfig,
   requireLinkedInApiVersion,
+  resolveLinkedInAppConfig,
 } from "@/Backend/lib/linkedin/config";
+import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
+import { assertCan } from "@/Backend/lib/linkedin/policy";
 import { linkedInStore } from "@/Backend/lib/linkedin/store";
+import { encryptSecret } from "@/Backend/Security/crypto";
+import { safeLog } from "@/Backend/Security/logger";
 
 function redirectToDashboard(
-  request: Request,
+  origin: string,
   status: "connected" | "error",
   reason?: string,
   detail?: string
 ): NextResponse {
-  const target = new URL("/dashboard?tab=linkedin", getRequestOrigin(request));
+  const target = new URL("/dashboard?tab=linkedin", origin);
   target.searchParams.set("linkedin", status);
-  if (reason) {
-    target.searchParams.set("reason", reason);
-  }
-  if (detail) {
-    target.searchParams.set("detail", detail.slice(0, 200));
-  }
-
-  const response = NextResponse.redirect(target);
-  response.cookies.set(LINKEDIN_STATE_COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isSecureRequest(request),
-    path: "/",
-    maxAge: 0,
-  });
-  return response;
+  if (reason) target.searchParams.set("reason", reason);
+  if (detail) target.searchParams.set("detail", detail.slice(0, 200));
+  return NextResponse.redirect(target);
 }
 
 export async function GET(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.redirect(
-      new URL("/login?error=session_required", getRequestOrigin(request))
-    );
+  const origin = getPublicAppOrigin(getRequestOrigin(request));
+
+  let ctx;
+  let workspaceId: string;
+  try {
+    const context = await requireLinkedInContext();
+    ctx = context.ctx;
+    workspaceId = context.workspaceId;
+    assertCan(ctx, "connect");
+  } catch (err) {
+    if (err instanceof UnauthorizedError) {
+      return NextResponse.redirect(new URL("/login?error=session_required", origin));
+    }
+    if (err instanceof ForbiddenError) {
+      return redirectToDashboard(origin, "error", "forbidden");
+    }
+    return redirectToDashboard(origin, "error", "database_not_configured");
   }
 
   const url = new URL(request.url);
   const oauthError = url.searchParams.get("error");
   if (oauthError) {
-    return redirectToDashboard(request, "error", oauthError);
+    return redirectToDashboard(origin, "error", oauthError);
   }
 
-  const cookieStore = await cookies();
-  const expectedState = cookieStore.get(LINKEDIN_STATE_COOKIE_NAME)?.value;
   const providedState = url.searchParams.get("state");
+  if (!providedState) {
+    return redirectToDashboard(origin, "error", "state_mismatch");
+  }
 
-  if (!safeVerifyState(expectedState, providedState)) {
-    return redirectToDashboard(request, "error", "state_mismatch");
+  const stateRecord = await consumeLinkedInOAuthState({
+    rawState: providedState,
+    workspaceId,
+    userId: ctx.userId,
+    appKey: "ads",
+  });
+  if (!stateRecord) {
+    return redirectToDashboard(origin, "error", "state_mismatch");
   }
 
   const code = url.searchParams.get("code");
   if (!code) {
-    return redirectToDashboard(request, "error", "missing_code");
+    return redirectToDashboard(origin, "error", "missing_code");
   }
 
   let config;
   let apiVersion: string;
   try {
-    config = getLinkedInAppConfig("ads", getRequestOrigin(request));
+    config = resolveLinkedInAppConfig("ads", origin);
     apiVersion = requireLinkedInApiVersion(config);
   } catch (err) {
-    console.error(
-      "[linkedin-ads] config_error:",
-      err instanceof Error ? err.name : "unknown"
-    );
-    return redirectToDashboard(request, "error", "config_error");
+    safeLog("error", "linkedin.ads.config_error", {
+      workspaceId,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+    return redirectToDashboard(origin, "error", "config_error");
   }
 
   let tokenRes;
   try {
-    tokenRes = await exchangeCodeForToken(config, code);
+    tokenRes = await exchangeCodeForToken(
+      { ...config, redirectUri: stateRecord.redirectUri },
+      code
+    );
   } catch (err) {
     const detail = err instanceof Error ? err.message : undefined;
-    console.error("[linkedin-ads] token_exchange_failed:", detail || "unknown");
-    return redirectToDashboard(request, "error", "token_exchange_failed", detail);
+    safeLog("error", "linkedin.ads.token_exchange_failed", { workspaceId });
+    return redirectToDashboard(origin, "error", "token_exchange_failed", detail);
   }
 
   let accounts: Awaited<ReturnType<typeof getAdAccounts>>;
@@ -95,22 +109,15 @@ export async function GET(request: Request) {
     accounts = await getAdAccounts(tokenRes.accessToken, apiVersion);
   } catch (err) {
     const detail = err instanceof Error ? err.message : undefined;
-    console.error("[linkedin-ads] ad_accounts_failed:", detail || "unknown");
-    return redirectToDashboard(request, "error", "ad_accounts_failed", detail);
+    safeLog("error", "linkedin.ads.ad_accounts_failed", { workspaceId });
+    return redirectToDashboard(origin, "error", "ad_accounts_failed", detail);
   }
 
-  let connectionId: string;
   try {
-    const encryptedAccessToken = encryptToken(tokenRes.accessToken);
-
-    let encryptedRefreshToken: string | null = null;
-    if (tokenRes.refreshToken) {
-      encryptedRefreshToken = encryptToken(tokenRes.refreshToken);
-    } else {
-      console.warn(
-        "[linkedin-ads] No refresh_token returned during OAuth callback; storing null."
-      );
-    }
+    const encryptedAccessToken = encryptSecret(tokenRes.accessToken);
+    const encryptedRefreshToken = tokenRes.refreshToken
+      ? encryptSecret(tokenRes.refreshToken)
+      : null;
 
     const nowMs = Date.now();
     const accessTokenExpiresAt = new Date(
@@ -127,29 +134,44 @@ export async function GET(request: Request) {
         : config.scopes.split(/[\s,]+/).filter(Boolean);
 
     const connection = await linkedInStore.upsertConnection({
-      clientId,
+      workspaceId,
       appKey: "ads",
+      connectedByUserId: ctx.userId,
       encryptedAccessToken,
       encryptedRefreshToken,
       accessTokenExpiresAt,
       refreshTokenExpiresAt,
       grantedScopes,
       status: "connected",
-      refreshedAt: null,
+      lastError: null,
+      // Token issue time: the cron refreshes 45 days after this.
+      refreshedAt: new Date(nowMs).toISOString(),
     });
-    connectionId = connection.id;
     await linkedInStore.replaceAdAccountsForConnection(
-      connectionId,
-      clientId,
+      connection.id,
+      workspaceId,
       accounts
     );
+    await recordLinkedInAuditEvent({
+      workspaceId,
+      userId: ctx.userId,
+      action: "connect",
+      target: "ads",
+      metadata: { adAccountCount: accounts.length },
+    });
   } catch (err) {
-    console.error(
-      "[linkedin-ads] store_failed:",
-      err instanceof Error ? err.name : "unknown"
-    );
-    return redirectToDashboard(request, "error", "store_failed");
+    safeLog("error", "linkedin.ads.store_failed", {
+      workspaceId,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+    return redirectToDashboard(origin, "error", "store_failed");
   }
 
-  return redirectToDashboard(request, "connected");
+  if (stateRecord.nextFlag === "community") {
+    return NextResponse.redirect(
+      new URL(resolvePostAdsConnectRedirect(stateRecord.nextFlag), origin)
+    );
+  }
+
+  return redirectToDashboard(origin, "connected");
 }

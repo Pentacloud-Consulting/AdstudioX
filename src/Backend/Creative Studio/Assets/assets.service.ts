@@ -1,6 +1,9 @@
 import { ObjectId } from "mongodb";
-import { getCollections } from "@/Backend/DB/models";
-import { isMongoConfigured } from "@/Backend/DB/mongodb";
+import {
+  getClientByosDbContext,
+  requireClientByosDbContext,
+} from "@/Backend/DB/clientByosDb";
+import type { MediaAssetDoc } from "@/Backend/DB/models";
 import {
   deleteWorkspaceMediaAsset,
   sanitizeMediaAsset,
@@ -23,16 +26,31 @@ function detectAssetKind(mimeType: string, originalName: string): CreativeAssetK
 
 export async function listCreativeAssets(
   workspaceId: string,
-  kind?: CreativeAssetKind | "all"
+  kind?: CreativeAssetKind | "all",
+  options?: { storageOrgId?: string; workspaceSlug?: string }
 ): Promise<CreativeAssetItem[]> {
-  if (!isMongoConfigured() || !ObjectId.isValid(workspaceId)) {
+  if (!ObjectId.isValid(workspaceId)) {
     return [];
   }
 
-  const { mediaAssets } = await getCollections();
+  const byos = await getClientByosDbContext({
+    storageOrgId: options?.storageOrgId,
+    workspaceId,
+    workspaceSlug: options?.workspaceSlug,
+  });
+  if (!byos) {
+    return [];
+  }
+
+  const mediaAssets = byos.db.collection<MediaAssetDoc>("media_assets");
+  const wsFilter =
+    byos.acceptedWorkspaceObjectIds.length > 0
+      ? { $in: byos.acceptedWorkspaceObjectIds }
+      : new ObjectId(workspaceId);
+
   const docs = await mediaAssets
     .find({
-      workspaceId: new ObjectId(workspaceId),
+      workspaceId: wsFilter,
       inAssetsLibrary: { $ne: false },
     })
     .sort({ createdAt: -1 })
@@ -65,11 +83,18 @@ export async function uploadCreativeAsset(params: {
   workspaceId: string;
   userId: string;
   storageOrgId: string;
+  workspaceSlug?: string;
   file: File;
   width?: number;
   height?: number;
   aspectRatio?: number;
 }): Promise<CreativeAssetItem> {
+  const byos = await requireClientByosDbContext({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
+
   const saved = await saveUploadedMediaFile({
     workspaceId: params.workspaceId,
     userId: params.userId,
@@ -77,6 +102,7 @@ export async function uploadCreativeAsset(params: {
     width: params.width,
     height: params.height,
     aspectRatio: params.aspectRatio,
+    targetCollection: byos.db.collection<MediaAssetDoc>("media_assets"),
   });
 
   const item: CreativeAssetItem = {
@@ -110,11 +136,18 @@ export async function uploadCreativeAsset(params: {
 export async function promoteAssetsToLibrary(params: {
   workspaceId: string;
   storageOrgId: string;
+  workspaceSlug?: string;
   assetIds: string[];
 }): Promise<number> {
-  if (!isMongoConfigured() || !ObjectId.isValid(params.workspaceId)) {
+  if (!ObjectId.isValid(params.workspaceId)) {
     return 0;
   }
+
+  const byos = await requireClientByosDbContext({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
 
   const validIds = params.assetIds
     .filter((id) => ObjectId.isValid(id))
@@ -122,15 +155,19 @@ export async function promoteAssetsToLibrary(params: {
 
   if (validIds.length === 0) return 0;
 
-  const { mediaAssets } = await getCollections();
-  const wsId = new ObjectId(params.workspaceId);
+  const mediaAssets = byos.db.collection<MediaAssetDoc>("media_assets");
+  const wsFilter =
+    byos.acceptedWorkspaceObjectIds.length > 0
+      ? { $in: byos.acceptedWorkspaceObjectIds }
+      : new ObjectId(params.workspaceId);
+
   const result = await mediaAssets.updateMany(
-    { _id: { $in: validIds }, workspaceId: wsId },
+    { _id: { $in: validIds }, workspaceId: wsFilter },
     { $set: { inAssetsLibrary: true } }
   );
 
   const docs = await mediaAssets
-    .find({ _id: { $in: validIds }, workspaceId: wsId })
+    .find({ _id: { $in: validIds }, workspaceId: wsFilter })
     .toArray();
 
   await Promise.all(
@@ -165,7 +202,17 @@ export async function promoteAssetsToLibrary(params: {
 export async function deleteCreativeAsset(params: {
   workspaceId: string;
   assetId: string;
+  storageOrgId?: string;
+  workspaceSlug?: string;
 }): Promise<boolean> {
-  return deleteWorkspaceMediaAsset(params.workspaceId, params.assetId);
-}
+  const byos = await requireClientByosDbContext({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
 
+  return deleteWorkspaceMediaAsset(params.workspaceId, params.assetId, {
+    targetCollection: byos.db.collection<MediaAssetDoc>("media_assets"),
+    acceptedWorkspaceObjectIds: byos.acceptedWorkspaceObjectIds,
+  });
+}

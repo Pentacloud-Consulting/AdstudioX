@@ -8,6 +8,7 @@ import {
   listTemplates,
   type CreativeChannel,
 } from "@/Backend/Creative Studio";
+import { getClientByosDbContext } from "@/Backend/DB/clientByosDb";
 import { handleApiError } from "@/Backend/Meta/httpError";
 import { getAuthenticatedStorageOrg } from "@/Backend/Storage/shared/auth.middleware";
 
@@ -22,19 +23,33 @@ const createTemplateSchema = z.object({
 
 export async function GET(request: Request) {
   try {
-    const ctx = await requireWorkspaceSession();
+    const [ctx, storageOrg] = await Promise.all([
+      requireWorkspaceSession(),
+      getAuthenticatedStorageOrg(),
+    ]);
     const url = new URL(request.url);
     const channel = (url.searchParams.get("channel") || "all") as
       | CreativeChannel
       | "all";
 
-    const templates = await listTemplates({
+    const byos = await getClientByosDbContext({
+      storageOrgId: storageOrg?.orgId,
       workspaceId: ctx.workspaceId,
-      channel,
+      workspaceSlug: ctx.workspaceSlug,
     });
+
+    const templates = byos
+      ? await listTemplates({
+          workspaceId: ctx.workspaceId,
+          channel,
+          storageOrgId: storageOrg?.orgId,
+          workspaceSlug: ctx.workspaceSlug,
+        })
+      : [];
 
     return NextResponse.json({
       ok: true,
+      storageConnected: Boolean(byos),
       presets: CHANNEL_ASPECT_PRESETS,
       templates,
     });
@@ -64,6 +79,7 @@ export async function POST(request: Request) {
     const template = await createTemplate({
       workspaceId: ctx.workspaceId,
       storageOrgId: storageOrg?.orgId ?? ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
       ...parsed.data,
     });
 
@@ -75,7 +91,10 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const ctx = await requireWorkspaceSession();
+    const [ctx, storageOrg] = await Promise.all([
+      requireWorkspaceSession(),
+      getAuthenticatedStorageOrg(),
+    ]);
     const url = new URL(request.url);
     const id = url.searchParams.get("id")?.trim();
     if (!id) {
@@ -88,6 +107,8 @@ export async function DELETE(request: Request) {
     const deleted = await deleteTemplate({
       workspaceId: ctx.workspaceId,
       templateId: id,
+      storageOrgId: storageOrg?.orgId,
+      workspaceSlug: ctx.workspaceSlug,
     });
 
     return NextResponse.json({ ok: true, deleted });
@@ -95,4 +116,3 @@ export async function DELETE(request: Request) {
     return handleApiError(err, "creative.templates.delete");
   }
 }
-

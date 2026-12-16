@@ -19,6 +19,7 @@ export default function TemplatesPage({ connected }: TemplatesPageProps) {
   const [channel, setChannel] = useState<ActiveChannelFilter>("all");
   const [presets, setPresets] = useState<AspectPresetItem[]>([]);
   const [templates, setTemplates] = useState<TemplateViewItem[]>([]);
+  const [storageConnected, setStorageConnected] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -42,12 +43,14 @@ export default function TemplatesPage({ connected }: TemplatesPageProps) {
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
+        storageConnected?: boolean;
         presets?: AspectPresetItem[];
         templates?: TemplateViewItem[];
       };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Could not load templates.");
       }
+      setStorageConnected(data.storageConnected !== false);
       setPresets(data.presets ?? []);
       setTemplates(data.templates ?? []);
     } catch (err) {
@@ -60,8 +63,44 @@ export default function TemplatesPage({ connected }: TemplatesPageProps) {
   }, [channel]);
 
   useEffect(() => {
-    void loadTemplates();
-  }, [loadTemplates]);
+    let active = true;
+    fetch(`/api/creative/templates?channel=${channel}`, {
+      cache: "no-store",
+    })
+      .then((res) => res.json())
+      .then(
+        (data: {
+          ok?: boolean;
+          error?: string;
+          storageConnected?: boolean;
+          presets?: AspectPresetItem[];
+          templates?: TemplateViewItem[];
+        }) => {
+          if (!active) return;
+          if (!data.ok) {
+            setErrorMsg(data.error || "Could not load templates.");
+            return;
+          }
+          setErrorMsg(null);
+          setStorageConnected(data.storageConnected !== false);
+          setPresets(data.presets ?? []);
+          setTemplates(data.templates ?? []);
+        }
+      )
+      .catch((err) => {
+        if (active) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Could not load templates."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [channel]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,6 +159,13 @@ export default function TemplatesPage({ connected }: TemplatesPageProps) {
         onChange={setChannel}
         connected={connected}
       />
+
+      {!loading && !storageConnected && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          MongoDB Storage is disconnected. Connect your MongoDB database under{" "}
+          <strong>Storage → MongoDB</strong> to view or save Templates.
+        </div>
+      )}
 
       {errorMsg && (
         <div

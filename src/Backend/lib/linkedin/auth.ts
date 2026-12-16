@@ -1,42 +1,67 @@
-import crypto from "crypto";
-import { cookies } from "next/headers";
 import {
-  SESSION_COOKIE_NAME,
-  verifyAdminSessionToken,
-} from "@/Backend/Sign/Login Backend";
+  getLinkedInCollections,
+  type LinkedInOAuthStateDoc,
+} from "@/Backend/DB/linkedinModels";
+import { generateRandomToken, sha256Hex } from "@/Backend/Security/crypto";
+import type { LinkedInAppKey } from "./config";
+import { toWorkspaceObjectId } from "./context";
 
-export const LINKEDIN_STATE_COOKIE_NAME = "adstudiox_linkedin_oauth_state";
-export const LINKEDIN_COMMUNITY_STATE_COOKIE_NAME =
-  "adstudiox_linkedin_community_oauth_state";
-export const LINKEDIN_MEMBER_STATE_COOKIE_NAME =
-  "adstudiox_linkedin_member_oauth_state";
-export const LINKEDIN_NEXT_COOKIE_NAME = "adstudiox_linkedin_oauth_next";
 export const LINKEDIN_STATE_TTL_SECONDS = 10 * 60; // 10 minutes
 
-export async function getAuthenticatedClientId(): Promise<string | null> {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const user = verifyAdminSessionToken(token);
-  return user?.email ?? null;
+/**
+ * Creates a one-time OAuth state token in MongoDB bound to workspace, user, appKey, and redirectUri.
+ */
+export async function createLinkedInOAuthState(params: {
+  workspaceId: string;
+  userId: string;
+  appKey: LinkedInAppKey;
+  redirectUri: string;
+  nextFlag?: string | null;
+}): Promise<string> {
+  const { linkedinOAuthStates } = await getLinkedInCollections();
+  const rawState = generateRandomToken(32);
+  const stateHash = sha256Hex(rawState);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + LINKEDIN_STATE_TTL_SECONDS * 1000);
+
+  await linkedinOAuthStates.insertOne({
+    stateHash,
+    workspaceId: toWorkspaceObjectId(params.workspaceId),
+    userId: params.userId,
+    appKey: params.appKey,
+    redirectUri: params.redirectUri,
+    nextFlag: params.nextFlag ?? null,
+    expiresAt,
+    createdAt: now,
+  });
+
+  return rawState;
 }
 
-export function isSecureRequest(request: Request): boolean {
-  return (
-    request.headers.get("x-forwarded-proto") === "https" ||
-    request.url.startsWith("https://") ||
-    process.env.NODE_ENV === "production"
-  );
-}
+/**
+ * Atomically consumes and validates a one-time LinkedIn OAuth state token.
+ */
+export async function consumeLinkedInOAuthState(params: {
+  rawState: string;
+  workspaceId: string;
+  userId: string;
+  appKey: LinkedInAppKey;
+}): Promise<LinkedInOAuthStateDoc | null> {
+  const { linkedinOAuthStates } = await getLinkedInCollections();
+  const stateHash = sha256Hex(params.rawState);
 
-export function safeVerifyState(
-  expectedState: string | undefined,
-  providedState: string | null
-): boolean {
-  if (!expectedState || !providedState) return false;
-  const bufA = Buffer.from(expectedState, "utf8");
-  const bufB = Buffer.from(providedState, "utf8");
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+  const record = await linkedinOAuthStates.findOneAndDelete({
+    stateHash,
+    workspaceId: toWorkspaceObjectId(params.workspaceId),
+    userId: params.userId,
+    appKey: params.appKey,
+  });
+
+  if (!record || record.expiresAt.getTime() < Date.now()) {
+    return null;
+  }
+
+  return record;
 }
 
 export function resolvePostAdsConnectRedirect(

@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import { BarChart3, Building2, Users } from "lucide-react";
 import LinkedInAudienceBuilder from "@/Frontend/DashBoard/DashBoard/Linkedin/LinkedInAudienceBuilder";
 import type { LinkedInAdAccountSummary } from "./types";
-import { GUARDED_COMPANY_AD_ACCOUNT_NAME } from "./utils";
 
 interface LinkedInAdAccountsProps {
   accounts: LinkedInAdAccountSummary[];
@@ -125,7 +124,6 @@ export default function LinkedInAdAccounts({
                 currency: "USD",
               }
             }
-            guardedCompanyAccountName={GUARDED_COMPANY_AD_ACCOUNT_NAME}
             onClose={() => setAudienceAccountId(null)}
           />
         </div>

@@ -1,11 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { decryptToken, encryptToken } from "@/Backend/lib/crypto/tokens";
-import { refreshAccessToken } from "@/Backend/lib/linkedin/client";
-import { getLinkedInAppConfig } from "@/Backend/lib/linkedin/config";
-import { linkedInStore, type LinkedInStore } from "@/Backend/lib/linkedin/store";
-
-const LINKEDIN_REFRESH_AGE_DAYS = 45;
+import { runLinkedInTokenRefresh } from "@/Backend/lib/linkedin/refresh";
 
 function verifyCronSecret(request: Request): { ok: boolean; status: number } {
   const expected = process.env.CRON_SECRET?.trim();
@@ -29,70 +24,7 @@ function verifyCronSecret(request: Request): { ok: boolean; status: number } {
   return { ok: true, status: 200 };
 }
 
-export async function runLinkedInTokenRefresh(
-  store: LinkedInStore = linkedInStore
-): Promise<{ checked: number; refreshed: number; failed: number }> {
-  const eligible = await store.findConnectionsEligibleForRefresh(
-    "ads",
-    LINKEDIN_REFRESH_AGE_DAYS
-  );
-
-  if (eligible.length === 0) {
-    return { checked: 0, refreshed: 0, failed: 0 };
-  }
-
-  const config = getLinkedInAppConfig("ads");
-  let refreshed = 0;
-  let failed = 0;
-
-  for (const conn of eligible) {
-    try {
-      if (!conn.encryptedRefreshToken) {
-        continue;
-      }
-
-      const plainRefreshToken = decryptToken(conn.encryptedRefreshToken);
-      const tokenRes = await refreshAccessToken(config, plainRefreshToken);
-
-      const nowMs = Date.now();
-      const nextEncryptedAccess = encryptToken(tokenRes.accessToken);
-      const nextEncryptedRefresh = tokenRes.refreshToken
-        ? encryptToken(tokenRes.refreshToken)
-        : conn.encryptedRefreshToken;
-
-      await store.upsertConnection({
-        clientId: conn.clientId,
-        appKey: conn.appKey,
-        encryptedAccessToken: nextEncryptedAccess,
-        encryptedRefreshToken: nextEncryptedRefresh,
-        accessTokenExpiresAt: new Date(
-          nowMs + tokenRes.expiresIn * 1000
-        ).toISOString(),
-        refreshTokenExpiresAt:
-          tokenRes.refreshTokenExpiresIn !== null
-            ? new Date(
-                nowMs + tokenRes.refreshTokenExpiresIn * 1000
-              ).toISOString()
-            : conn.refreshTokenExpiresAt,
-        grantedScopes:
-          tokenRes.scope.length > 0 ? tokenRes.scope : conn.grantedScopes,
-        status: "connected",
-        refreshedAt: new Date(nowMs).toISOString(),
-      });
-
-      refreshed += 1;
-    } catch {
-      // Never log token values; only log the connection identifier.
-      console.error(
-        `[cron:refresh-tokens] Failed to refresh LinkedIn connection id=${conn.id}`
-      );
-      await store.markConnectionNeedsReconnect(conn.id);
-      failed += 1;
-    }
-  }
-
-  return { checked: eligible.length, refreshed, failed };
-}
+export { runLinkedInTokenRefresh };
 
 async function handleCron(request: Request) {
   const auth = verifyCronSecret(request);

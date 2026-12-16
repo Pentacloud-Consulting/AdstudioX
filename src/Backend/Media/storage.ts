@@ -1,11 +1,15 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { ObjectId } from "mongodb";
+import { Collection, ObjectId } from "mongodb";
 import {
   getMediaStorageDir,
   getPublicAppOrigin,
 } from "@/Backend/Config/env";
+import {
+  findActiveClientByosDbByCollectionMatch,
+  getClientByosDbContext,
+} from "@/Backend/DB/clientByosDb";
 import { getCollections, MediaAssetDoc } from "@/Backend/DB/models";
 import { signMediaAccess, verifyMediaAccess } from "@/Backend/Security/crypto";
 
@@ -135,6 +139,7 @@ export async function saveUploadedMediaFile(params: {
   height?: number;
   aspectRatio?: number;
   inAssetsLibrary?: boolean;
+  targetCollection?: Collection<MediaAssetDoc>;
 }): Promise<SanitizedMediaAsset> {
   const originalName = params.file.name || "upload";
   const ext = path.extname(originalName).toLowerCase();
@@ -197,7 +202,8 @@ export async function saveUploadedMediaFile(params: {
         ? validWidth / validHeight
         : undefined;
 
-  const { mediaAssets } = await getCollections();
+  const mediaAssets =
+    params.targetCollection ?? (await getCollections()).mediaAssets;
   const now = new Date();
   const doc: MediaAssetDoc = {
     workspaceId: new ObjectId(params.workspaceId),
@@ -232,9 +238,28 @@ export async function getWorkspaceMediaAssets(
 
   const { mediaAssets } = await getCollections();
   const wsId = new ObjectId(workspaceId);
-  const docs = await mediaAssets
+  let docs = await mediaAssets
     .find({ _id: { $in: validIds }, workspaceId: wsId })
     .toArray();
+
+  // Also check active client BYOS MongoDB media_assets when connected
+  if (docs.length < validIds.length) {
+    const byos = await getClientByosDbContext({ workspaceId }).catch(() => null);
+    if (byos) {
+      const missingIds = validIds.filter(
+        (id) => !docs.some((d) => d._id?.equals(id))
+      );
+      const allowedWsIds =
+        byos.acceptedWorkspaceObjectIds.length > 0
+          ? byos.acceptedWorkspaceObjectIds
+          : [wsId];
+      const byosDocs = await byos.db
+        .collection<MediaAssetDoc>("media_assets")
+        .find({ _id: { $in: missingIds }, workspaceId: { $in: allowedWsIds } })
+        .toArray();
+      docs = [...docs, ...byosDocs];
+    }
+  }
 
   // Preserve requested ordering and ensure every requested asset belongs to workspace
   const map = new Map(docs.map((d) => [d._id!.toHexString(), d]));
@@ -270,14 +295,24 @@ export async function getMediaFilePath(
 
 export async function deleteWorkspaceMediaAsset(
   workspaceId: string,
-  assetId: string
+  assetId: string,
+  options?: {
+    targetCollection?: Collection<MediaAssetDoc>;
+    acceptedWorkspaceObjectIds?: ObjectId[];
+  }
 ): Promise<boolean> {
   if (!ObjectId.isValid(assetId)) return false;
-  const { mediaAssets } = await getCollections();
+  const mediaAssets =
+    options?.targetCollection ?? (await getCollections()).mediaAssets;
   const wsId = new ObjectId(workspaceId);
+  const wsFilter =
+    options?.acceptedWorkspaceObjectIds &&
+    options.acceptedWorkspaceObjectIds.length > 0
+      ? { $in: options.acceptedWorkspaceObjectIds }
+      : wsId;
   const doc = await mediaAssets.findOneAndDelete({
     _id: new ObjectId(assetId),
-    workspaceId: wsId,
+    workspaceId: wsFilter,
   });
   if (!doc) return false;
 
@@ -319,6 +354,15 @@ export async function resolveSignedMediaAsset(
   if (!ObjectId.isValid(assetId)) return null;
   if (!verifyMediaAccess(assetId, expStr, sig)) return null;
   const { mediaAssets } = await getCollections();
-  return mediaAssets.findOne({ _id: new ObjectId(assetId) });
+  const existing = await mediaAssets.findOne({ _id: new ObjectId(assetId) });
+  if (existing) return existing;
+
+  const byosDb = await findActiveClientByosDbByCollectionMatch("media_assets", {
+    _id: new ObjectId(assetId),
+  }).catch(() => null);
+  if (!byosDb) return null;
+  return byosDb
+    .collection<MediaAssetDoc>("media_assets")
+    .findOne({ _id: new ObjectId(assetId) });
 }
 

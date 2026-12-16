@@ -327,5 +327,72 @@ describe("Phase 2 Paid Ads Backend", () => {
     );
     expect(r6.status).toBe(401);
   });
+
+  it("hides Assets, Templates, Campaigns, and Paid Leads when client BYOS MongoDB is disconnected", async () => {
+    const { listCreativeAssets, listTemplates, createTemplate } = await import(
+      "@/Backend/Creative Studio"
+    );
+    const { listCampaigns, createCampaign } = await import(
+      "@/Backend/Campaigns/All Campaigns"
+    );
+    const { listLeadForms, listPaidLeadsOverview } = await import(
+      "@/Backend/Campaigns/Paid Ads"
+    );
+
+    const disconnectedOpts = {
+      storageOrgId: "disconnected-test-org",
+      workspaceSlug: "disconnected-test-org",
+    };
+
+    expect(
+      await listCreativeAssets(
+        "6b16abfcb81ab45a494c01e1",
+        "all",
+        disconnectedOpts
+      )
+    ).toEqual([]);
+    expect(
+      await listTemplates({
+        workspaceId: "6b16abfcb81ab45a494c01e1",
+        ...disconnectedOpts,
+      })
+    ).toEqual([]);
+    expect(
+      await listCampaigns({
+        workspaceId: "6b16abfcb81ab45a494c01e1",
+        ...disconnectedOpts,
+      })
+    ).toEqual([]);
+    expect(await listLeadForms("6b16abfcb81ab45a494c01e1")).toEqual([]);
+    const overview = await listPaidLeadsOverview("6b16abfcb81ab45a494c01e1");
+    expect(overview.leads).toEqual([]);
+    expect(overview.forms).toEqual([]);
+
+    await expect(
+      createCampaign({
+        workspaceId: "6b16abfcb81ab45a494c01e1",
+        storageOrgId: "disconnected-test-org",
+        name: "Should fail when disconnected",
+        objective: "Test",
+        campaignType: "organic",
+        channel: "facebook",
+        startDate: "2026-12-16",
+        endDate: "2026-12-20",
+      })
+    ).rejects.toThrow(/MongoDB storage is disconnected/i);
+
+    await expect(
+      createTemplate({
+        workspaceId: "6b16abfcb81ab45a494c01e1",
+        storageOrgId: "disconnected-test-org",
+        name: "Should fail",
+        channel: "instagram",
+        presetId: "ig-square",
+        headline: "Hi",
+        bodyCopy: "",
+        ctaLabel: "Learn More",
+      })
+    ).rejects.toThrow(/MongoDB storage is disconnected/i);
+  });
 });
 

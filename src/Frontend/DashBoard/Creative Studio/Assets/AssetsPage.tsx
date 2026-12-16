@@ -77,6 +77,7 @@ function mapApiAsset(item: ApiAssetItem): Asset {
 export default function AssetsPage() {
   const [kindFilter, setKindFilter] = useState<"all" | AssetType>("all");
   const [assets, setAssets] = useState<Asset[]>([]);
+  const [storageConnected, setStorageConnected] = useState(true);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -93,11 +94,13 @@ export default function AssetsPage() {
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
+        storageConnected?: boolean;
         assets?: ApiAssetItem[];
       };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Could not load assets.");
       }
+      setStorageConnected(data.storageConnected !== false);
       setAssets((data.assets ?? []).map(mapApiAsset));
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Could not load assets.");
@@ -107,8 +110,42 @@ export default function AssetsPage() {
   }, [kindFilter]);
 
   useEffect(() => {
-    void loadAssets();
-  }, [loadAssets]);
+    let active = true;
+    fetch(`/api/creative/assets?kind=${kindFilter}`, {
+      cache: "no-store",
+    })
+      .then((res) => res.json())
+      .then(
+        (data: {
+          ok?: boolean;
+          error?: string;
+          storageConnected?: boolean;
+          assets?: ApiAssetItem[];
+        }) => {
+          if (!active) return;
+          if (!data.ok) {
+            setErrorMsg(data.error || "Could not load assets.");
+            return;
+          }
+          setErrorMsg(null);
+          setStorageConnected(data.storageConnected !== false);
+          setAssets((data.assets ?? []).map(mapApiAsset));
+        }
+      )
+      .catch((err) => {
+        if (active) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "Could not load assets."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [kindFilter]);
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -215,6 +252,13 @@ export default function AssetsPage() {
           </button>
         ))}
       </div>
+
+      {!loading && !storageConnected && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+          MongoDB Storage is disconnected. Connect your MongoDB database under{" "}
+          <strong>Storage → MongoDB</strong> to view or upload Creative Assets.
+        </div>
+      )}
 
       {errorMsg && (
         <div

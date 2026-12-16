@@ -30,6 +30,7 @@ import {
   upsertPageFeedCache,
 } from "@/Backend/lib/linkedin/feed-utils";
 import type { PostShareAnalytics } from "@/Backend/lib/linkedin/community";
+import type { PageSentimentSummary } from "@/Backend/lib/linkedin/sentiment";
 import {
   filterMentionCandidates,
   formatOrganizationMentionToken,
@@ -113,6 +114,8 @@ export interface LinkedInCommunityStatus {
   connected: boolean;
   status: string;
   pageCount: number;
+  connectedByUserId?: string | null;
+  connectedAt?: string | null;
   accessTokenExpiresAt: string | null;
   hasRefreshToken: boolean;
   usage?: CommunityUsageSnapshot;
@@ -123,6 +126,8 @@ export interface LinkedInMemberStatus {
   connected: boolean;
   status: string;
   personUrn: string | null;
+  connectedByUserId?: string | null;
+  connectedAt?: string | null;
   accessTokenExpiresAt: string | null;
   hasRefreshToken: boolean;
 }
@@ -132,6 +137,9 @@ interface Props {
   member?: LinkedInMemberStatus | null;
   memberEnabled?: boolean;
   devMode?: boolean;
+  canPublish?: boolean;
+  canComment?: boolean;
+  canConnect?: boolean;
   onRefreshStatus: () => Promise<void>;
   onGoToConnections: () => void;
 }
@@ -142,6 +150,29 @@ interface CommentItem {
   text: string;
   authorUrn: string;
   likeCount: number | null;
+  authorName?: string;
+  authorType?: "organization" | "person" | "unknown";
+  isOwnPage?: boolean;
+}
+
+type PageSentimentData = PageSentimentSummary;
+
+const PAGE_REACTION_LABELS: Record<string, { emoji: string; label: string }> = {
+  LIKE: { emoji: "👍", label: "Like" },
+  PRAISE: { emoji: "👏", label: "Celebrate" },
+  APPRECIATION: { emoji: "🫶", label: "Support" },
+  EMPATHY: { emoji: "❤️", label: "Love" },
+  INTEREST: { emoji: "💡", label: "Insightful" },
+  ENTERTAINMENT: { emoji: "😄", label: "Funny" },
+};
+
+function moodBadgeClass(mood: string): string {
+  if (mood === "Mostly positive")
+    return "bg-emerald-50 text-emerald-800 border-emerald-200";
+  if (mood === "Mostly negative") return "bg-red-50 text-red-700 border-red-200";
+  if (mood === "Not enough data")
+    return "bg-stone-50 text-stone-600 border-stone-200";
+  return "bg-amber-50 text-amber-800 border-amber-200";
 }
 
 interface OrgAnalyticsData {
@@ -181,8 +212,24 @@ const EMOJI_PALETTE = [
   "💬",
 ];
 
+/** Local time when the daily LinkedIn usage counters reset (00:00 UTC). */
+function nextUtcResetLabel(now: Date = new Date()): string {
+  const reset = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
+  );
+  return reset.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
 function mapCommunityError(code?: string, apiError?: string): string {
   switch (code) {
+    case "unauthorized":
+      return "Your AdStudioX sign-in has expired. Please sign in again.";
+    case "forbidden":
+      return "Your role in this workspace does not allow this action.";
+    case "database_not_configured":
+      return "AdStudioX cannot reach its database right now. Please try again shortly.";
+    case "invalid_request":
+      return apiError || "That request was not valid.";
     case "no_connection":
       return "LinkedIn Pages is not connected yet. Please connect it in the Connections tab.";
     case "missing_scope":
@@ -192,7 +239,7 @@ function mapCommunityError(code?: string, apiError?: string): string {
     case "rate_limited":
       return "LinkedIn is temporarily busy. Please try again in a few minutes.";
     case "usage_limit_reached":
-      return "Daily request limit reached. Please try again tomorrow.";
+      return `Today's LinkedIn request limit for this workspace is used up, so reading posts and analytics is paused. Publishing still works. Resets at ${nextUtcResetLabel()} (midnight UTC).`;
     case "feature_disabled":
       return "This feature is currently disabled.";
     case "linkedin_rejected":
@@ -336,6 +383,8 @@ export default function LinkedInCommunityPanel({
     Record<string, PageFeedCacheEntry>
   >({});
   const [feedFilter, setFeedFilter] = useState<PostFeedFilter>("ALL");
+  const feedAutoLoadAttempted = useRef<Set<string>>(new Set());
+  const activeOrgIdRef = useRef<string | null>(null);
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [expandedUrns, setExpandedUrns] = useState<Record<string, boolean>>({});
@@ -387,6 +436,12 @@ export default function LinkedInCommunityPanel({
   const [analyticsDays, setAnalyticsDays] = useState<7 | 30 | 90>(7);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+  const [pageSentimentLoading, setPageSentimentLoading] = useState(false);
+  const [pageSentiment, setPageSentiment] = useState<{
+    organizationId: string;
+    data: PageSentimentData | null;
+    error: string | null;
+  }>({ organizationId: "", data: null, error: null });
   const [analyticsData, setAnalyticsData] = useState<OrgAnalyticsData | null>(
     null
   );
@@ -429,6 +484,10 @@ export default function LinkedInCommunityPanel({
     }
     if (imageFiles.some((f) => f.size > MAX_IMAGE_BYTES)) {
       setPostError("Each image must be 8 MB or smaller.");
+      return;
+    }
+    if (showArticleBox && articleUrl.trim() && !articleTitle.trim()) {
+      setPostError("Add a link title. LinkedIn requires a title for link posts.");
       return;
     }
 
@@ -530,10 +589,20 @@ export default function LinkedInCommunityPanel({
   };
 
   useEffect(() => {
+    activeOrgIdRef.current = activePage?.organizationId ?? null;
+  }, [activePage?.organizationId]);
+
+  useEffect(() => {
     if (!community?.connected || isMemberMode || !activePage) return;
     const orgId = activePage.organizationId;
     if (pageFeedCache[orgId]?.loaded) return;
-    let cancelled = false;
+    // Auto-load each Page's feed at most once per visit. After a failure (expired sign-in,
+    // usage limit), wait for the user to press refresh instead of re-fetching every time
+    // the connection status re-renders, which used up the LinkedIn daily quota.
+    // The request is never cancelled (it has already cost a LinkedIn call); its result is
+    // stored per Page, and its error is shown only if that Page is still selected.
+    if (feedAutoLoadAttempted.current.has(orgId)) return;
+    feedAutoLoadAttempted.current.add(orgId);
     (async () => {
       try {
         const res = await fetch(
@@ -547,24 +616,23 @@ export default function LinkedInCommunityPanel({
           code?: string;
           error?: string;
         };
-        if (cancelled) return;
         if (!res.ok || !data.ok) {
-          setFeedError(mapCommunityError(data.code, data.error));
+          if (activeOrgIdRef.current === orgId) {
+            setFeedError(mapCommunityError(data.code, data.error));
+          }
           return;
         }
         const nextPosts = Array.isArray(data.posts) ? data.posts : [];
         setPageFeedCache((prev) =>
           upsertPageFeedCache(prev, orgId, nextPosts, 0, 5, false)
         );
-        void onRefreshStatus();
       } catch {
-        if (!cancelled) setFeedError("Network error while loading posts.");
+        if (activeOrgIdRef.current === orgId) {
+          setFeedError("Network error while loading posts.");
+        }
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [community?.connected, isMemberMode, activePage, pageFeedCache, onRefreshStatus]);
+  }, [community?.connected, isMemberMode, activePage, pageFeedCache]);
 
   const loadFeed = async (start: number, append: boolean) => {
     if (!activePage) return;
@@ -1214,6 +1282,44 @@ export default function LinkedInCommunityPanel({
     }
   };
 
+  const loadPageSentiment = async (days: 7 | 30 | 90) => {
+    if (!activePage || pageSentimentLoading) return;
+    const orgId = activePage.organizationId;
+    setPageSentimentLoading(true);
+    setPageSentiment({ organizationId: orgId, data: null, error: null });
+    try {
+      const res = await fetch(
+        `/api/integrations/linkedin/community/sentiment/organization?organizationId=${encodeURIComponent(
+          orgId
+        )}&days=${days}`
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        code?: string;
+        error?: string;
+        sentiment?: PageSentimentData;
+      };
+      if (!res.ok || !data.ok || !data.sentiment) {
+        setPageSentiment({
+          organizationId: orgId,
+          data: null,
+          error: mapCommunityError(data.code, data.error),
+        });
+        return;
+      }
+      setPageSentiment({ organizationId: orgId, data: data.sentiment, error: null });
+      void onRefreshStatus();
+    } catch {
+      setPageSentiment({
+        organizationId: orgId,
+        data: null,
+        error: "Network error while analyzing Page sentiment.",
+      });
+    } finally {
+      setPageSentimentLoading(false);
+    }
+  };
+
   const usage = community?.usage;
   const activeCache = activePage
     ? pageFeedCache[activePage.organizationId]
@@ -1647,7 +1753,7 @@ export default function LinkedInCommunityPanel({
                 type="text"
                 value={articleTitle}
                 onChange={(e) => setArticleTitle(e.target.value)}
-                placeholder="Optional link title"
+                placeholder="Link title (required)"
                 className="w-full rounded-lg bg-[#FFFBF7] border border-orange-200 px-3 py-1.5 text-xs"
               />
             </div>
@@ -1956,6 +2062,179 @@ export default function LinkedInCommunityPanel({
                     </table>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Company Page comment & reaction sentiment (on demand: ~2 API calls per post) */}
+            {activePage && (
+              <div className="rounded-xl bg-white border border-orange-100 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-semibold text-[#141210]">
+                      Page Comment &amp; Reaction Sentiment
+                    </p>
+                    <p className="text-[11px] text-stone-500">
+                      Across posts published in the last {analyticsDays} days (newest 20).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={pageSentimentLoading}
+                    onClick={() => void loadPageSentiment(analyticsDays)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white border border-orange-200 text-xs font-semibold text-[#141210] hover:border-[#EA580C] disabled:opacity-50 cursor-pointer"
+                  >
+                    {pageSentimentLoading && (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#EA580C]" />
+                    )}
+                    <span>
+                      {pageSentimentLoading
+                        ? "Analyzing posts..."
+                        : "Analyze Page sentiment"}
+                    </span>
+                  </button>
+                </div>
+
+                {pageSentiment.organizationId === activePage.organizationId &&
+                  pageSentiment.error && (
+                    <p className="text-xs text-red-700" role="alert">
+                      {pageSentiment.error}
+                    </p>
+                  )}
+
+                {pageSentiment.organizationId === activePage.organizationId &&
+                  pageSentiment.data &&
+                  (() => {
+                    const s = pageSentiment.data;
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs text-stone-500">
+                            Overall mood ({s.windowDays}d) · {s.postsAnalyzed} of{" "}
+                            {s.postsInWindow} posts · {s.total} comments
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${moodBadgeClass(
+                              s.overallMood
+                            )}`}
+                          >
+                            {s.overallMood}
+                          </span>
+                        </div>
+
+                        {s.partialReason === "usage_limit" && (
+                          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                            LinkedIn usage limit reached part-way, so only some posts were analyzed.
+                            Try again later for a full picture.
+                          </p>
+                        )}
+                        {s.postsFailed > 0 && (
+                          <p className="text-[11px] text-stone-500">
+                            {s.postsFailed} post(s) could not be loaded and were skipped.
+                          </p>
+                        )}
+
+                        <div className="grid grid-cols-3 gap-2 text-center">
+                          <div className="rounded-lg bg-[#FFFBF7] border border-orange-100 px-2 py-1.5">
+                            <p className="text-[11px] text-stone-500">Positive</p>
+                            <p className="text-sm font-semibold text-emerald-700">
+                              {s.positive}
+                            </p>
+                          </div>
+                          <div className="rounded-lg bg-[#FFFBF7] border border-orange-100 px-2 py-1.5">
+                            <p className="text-[11px] text-stone-500">Neutral</p>
+                            <p className="text-sm font-semibold text-stone-700">
+                              {s.neutral}
+                            </p>
+                          </div>
+                          <div className="rounded-lg bg-[#FFFBF7] border border-orange-100 px-2 py-1.5">
+                            <p className="text-[11px] text-stone-500">Negative</p>
+                            <p className="text-sm font-semibold text-red-700">
+                              {s.negative}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                          <span className="text-stone-500">Reactions on these posts:</span>
+                          {s.totalReactions === 0 ? (
+                            <span>0</span>
+                          ) : (
+                            Object.entries(s.reactionCounts).map(([type, count]) => (
+                              <span
+                                key={type}
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#FFFBF7] border border-orange-100"
+                              >
+                                <span>{PAGE_REACTION_LABELS[type]?.emoji ?? "👍"}</span>
+                                <span>{PAGE_REACTION_LABELS[type]?.label ?? type}:</span>
+                                <strong>{count}</strong>
+                              </span>
+                            ))
+                          )}
+                        </div>
+
+                        {s.posts.length > 0 && (
+                          <div className="overflow-x-auto rounded-lg border border-orange-100">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-[#FFF9F4] text-stone-500 border-b border-orange-100">
+                                <tr>
+                                  <th className="px-3 py-2 font-semibold">Post</th>
+                                  <th className="px-3 py-2 font-semibold text-emerald-700">+</th>
+                                  <th className="px-3 py-2 font-semibold">0</th>
+                                  <th className="px-3 py-2 font-semibold text-red-700">−</th>
+                                  <th className="px-3 py-2 font-semibold">Reactions</th>
+                                  <th className="px-3 py-2 font-semibold">Mood</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-orange-50">
+                                {s.posts.map((p) => {
+                                  const openable = mergedPosts.some(
+                                    (m) => m.postUrn === p.postUrn
+                                  );
+                                  return (
+                                    <tr key={p.postUrn}>
+                                      <td className="px-3 py-2 max-w-[260px]">
+                                        <button
+                                          type="button"
+                                          disabled={!openable}
+                                          onClick={() => setDetailPostUrn(p.postUrn)}
+                                          className="text-left truncate block w-full text-[#141210] enabled:hover:text-[#EA580C] enabled:cursor-pointer"
+                                          title={p.textPreview || p.postUrn}
+                                        >
+                                          {p.createdAt
+                                            ? `${new Date(p.createdAt).toLocaleDateString()} · `
+                                            : ""}
+                                          {p.textPreview || "(no text)"}
+                                        </button>
+                                      </td>
+                                      <td className="px-3 py-2">{p.positive}</td>
+                                      <td className="px-3 py-2">{p.neutral}</td>
+                                      <td className="px-3 py-2">{p.negative}</td>
+                                      <td className="px-3 py-2">{p.totalReactions}</td>
+                                      <td className="px-3 py-2">
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded-full border text-[10px] font-semibold whitespace-nowrap ${moodBadgeClass(
+                                            p.overallMood
+                                          )}`}
+                                        >
+                                          {p.overallMood}
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+
+                        <p className="text-[11px] text-stone-500">
+                          Basic word-based analysis, English and Hinglish. May miss sarcasm.
+                          Comments counted are those posted in this window; reactions are
+                          all-time totals on these posts.
+                        </p>
+                      </div>
+                    );
+                  })()}
               </div>
             )}
           </div>
@@ -2438,6 +2717,7 @@ export default function LinkedInCommunityPanel({
 
       <LinkedInPostDetailDrawer
         post={detailPost}
+        organizationId={activePage?.organizationId}
         authorName={activeAuthorName}
         authorAvatar={
           <PageAvatar

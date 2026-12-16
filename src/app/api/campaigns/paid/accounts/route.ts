@@ -9,22 +9,17 @@ import {
   listMetaAdAccounts,
   listPageLeadForms,
 } from "@/Backend/Campaigns/Paid Ads";
-import { getAuthenticatedStorageOrg } from "@/Backend/Storage/shared/auth.middleware";
 
 export async function GET(request: Request) {
   try {
-    const [ctx, storageOrg] = await Promise.all([
-      requireWorkspaceSession(),
-      getAuthenticatedStorageOrg().catch(() => null),
-    ]);
+    const ctx = await requireWorkspaceSession();
 
     const url = new URL(request.url);
     const pageId = url.searchParams.get("pageId")?.trim() || "";
-    const clientEmail = storageOrg?.email ?? ctx.email;
 
     const [metaDiscovery, linkedInAccounts, leadFormsRes] = await Promise.all([
       listMetaAdAccounts(ctx.workspaceId),
-      listLinkedInAdAccountOptions(clientEmail),
+      listLinkedInAdAccountOptions(ctx.workspaceId),
       pageId ? listPageLeadForms(ctx.workspaceId, pageId) : Promise.resolve(null),
     ]);
 

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { evictClientByosDb } from "@/Backend/DB/clientByosDb";
 import { requireAuthenticatedOrg } from "../middleware/auth.middleware";
 import { recordAuditEvent } from "../services/audit.service";
 import { evictClientForOrg } from "../services/connection.service";
@@ -22,6 +23,7 @@ export async function disconnectController(): Promise<NextResponse> {
     }
 
     await evictClientForOrg(auth.orgId);
+    await evictClientByosDb(auth.orgId);
     await deleteConnectorCredentials(auth.orgId);
 
     await recordAuditEvent({

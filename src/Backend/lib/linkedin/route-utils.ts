@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import {
-  LinkedInAudienceError,
-} from "./audiences";
-import { LinkedInAnalyticsError } from "./analytics";
+  ForbiddenError,
+  UnauthorizedError,
+} from "@/Backend/Auth/workspaceSession";
+import { DatabaseConfigurationError } from "@/Backend/DB/mongodb";
+import { safeLog } from "@/Backend/Security/logger";
 import { StorageError } from "../../Storage/core";
+import { LinkedInAnalyticsError } from "./analytics";
+import { LinkedInAudienceError } from "./audiences";
+import { LinkedInCommunityError } from "./community";
 
 export function unauthorizedLinkedInResponse(): NextResponse {
   return NextResponse.json(
-    { ok: false, code: "unauthorized", error: "Authentication required." },
+    { ok: false, code: "unauthorized", error: "Please sign in to continue." },
     { status: 401 }
   );
 }
@@ -19,16 +24,74 @@ export function invalidLinkedInRequest(message: string): NextResponse {
   );
 }
 
+function toFriendlyMessage(error: { code: string; message: string }): string {
+  if (
+    error.code === "no_connection" ||
+    error.code === "needs_reconnect" ||
+    /not connected/i.test(error.message)
+  ) {
+    return error.code === "needs_reconnect"
+      ? "Your LinkedIn connection needs to be reconnected."
+      : "LinkedIn is not set up for this workspace yet.";
+  }
+  return error.message;
+}
+
 export function linkedInRouteError(error: unknown): NextResponse {
+  if (error instanceof UnauthorizedError) {
+    return NextResponse.json(
+      { ok: false, code: "unauthorized", error: "Please sign in to continue." },
+      { status: 401 }
+    );
+  }
+  if (error instanceof ForbiddenError) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "forbidden",
+        error:
+          "You do not have permission to perform this action in this workspace.",
+      },
+      { status: 403 }
+    );
+  }
+  if (error instanceof DatabaseConfigurationError) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "database_not_configured",
+        error: "Database is not configured for this workspace.",
+      },
+      { status: 503 }
+    );
+  }
   if (error instanceof LinkedInAudienceError) {
     return NextResponse.json(
-      { ok: false, code: error.code, error: error.message },
+      {
+        ok: false,
+        code: error.code,
+        error: toFriendlyMessage(error),
+      },
       { status: error.status }
     );
   }
   if (error instanceof LinkedInAnalyticsError) {
     return NextResponse.json(
-      { ok: false, code: error.code, error: error.message },
+      {
+        ok: false,
+        code: error.code,
+        error: toFriendlyMessage(error),
+      },
+      { status: error.status }
+    );
+  }
+  if (error instanceof LinkedInCommunityError) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: error.code,
+        error: toFriendlyMessage(error),
+      },
       { status: error.status }
     );
   }
@@ -39,12 +102,15 @@ export function linkedInRouteError(error: unknown): NextResponse {
     );
   }
 
-  console.error(
-    "[linkedin-ads] Unhandled route error:",
-    error instanceof Error ? error.name : "unknown"
-  );
+  safeLog("error", "linkedin.route.unhandled_error", {
+    errorName: error instanceof Error ? error.name : "unknown",
+  });
   return NextResponse.json(
-    { ok: false, code: "internal_error", error: "LinkedIn request failed." },
+    {
+      ok: false,
+      code: "internal_error",
+      error: "Unable to complete your LinkedIn request right now.",
+    },
     { status: 500 }
   );
 }

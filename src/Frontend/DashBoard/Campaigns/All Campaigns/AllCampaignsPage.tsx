@@ -72,6 +72,7 @@ export default function AllCampaignsPage({
     "all" | "active" | "inactive" | "scheduled" | "completed"
   >("all");
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
+  const [storageConnected, setStorageConnected] = useState(true);
   const [targets, setTargets] = useState<ConnectedTarget[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -117,12 +118,14 @@ export default function AllCampaignsPage({
       const data = (await res.json()) as {
         ok?: boolean;
         error?: string;
+        storageConnected?: boolean;
         campaigns?: CampaignItem[];
         connectedTargets?: ConnectedTarget[];
       };
       if (!res.ok || !data.ok) {
         throw new Error(data.error || "Failed to load campaigns.");
       }
+      setStorageConnected(data.storageConnected !== false);
       setCampaigns(data.campaigns ?? []);
       setTargets(data.connectedTargets ?? []);
     } catch (err) {
@@ -141,6 +144,7 @@ export default function AllCampaignsPage({
         (data: {
           ok?: boolean;
           error?: string;
+          storageConnected?: boolean;
           campaigns?: CampaignItem[];
           connectedTargets?: ConnectedTarget[];
         }) => {
@@ -150,6 +154,7 @@ export default function AllCampaignsPage({
             return;
           }
           setErrorMsg(null);
+          setStorageConnected(data.storageConnected !== false);
           setCampaigns(data.campaigns ?? []);
           setTargets(data.connectedTargets ?? []);
         }
@@ -380,6 +385,24 @@ export default function AllCampaignsPage({
           className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
         >
           {errorMsg}
+        </div>
+      )}
+
+      {!loading && !storageConnected && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            MongoDB Storage is disconnected. Connect your MongoDB database under{" "}
+            <strong>Storage → MongoDB</strong> to view or save Campaigns. (Meta &amp; LinkedIn integrations remain connected.)
+          </span>
+          {onOpenStorage && (
+            <button
+              type="button"
+              onClick={onOpenStorage}
+              className="px-3 py-1 rounded-lg bg-white border border-amber-300 font-semibold text-[#EA580C] hover:border-[#EA580C] cursor-pointer"
+            >
+              Open Storage
+            </button>
+          )}
         </div>
       )}
 

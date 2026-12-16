@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedClientId } from "@/Backend/lib/linkedin/auth";
+import { persistLinkedInPostToClientStorage } from "@/Backend/lib/linkedin/client-storage";
+import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
+import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
 import {
   type ArticleShareInput,
   createMemberPostForClient,
@@ -35,12 +38,13 @@ function handleCommunityRouteError(err: unknown, op: string) {
 }
 
 export async function GET(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
+  let clientId: string;
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "view_analytics");
+    clientId = workspaceId;
+  } catch (err) {
+    return linkedInRouteError(err);
   }
 
   const url = new URL(request.url);
@@ -85,12 +89,15 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
+  let clientId: string;
+  let userId: string;
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "publish");
+    clientId = workspaceId;
+    userId = ctx.userId;
+  } catch (err) {
+    return linkedInRouteError(err);
   }
 
   let organizationId = "";
@@ -112,6 +119,8 @@ export async function POST(request: Request) {
       commentary = String(form.get("commentary") ?? "");
       const draftRaw = form.get("asDraft");
       asDraft = draftRaw === null ? true : String(draftRaw) !== "false";
+      isReshareDisabledByAuthor =
+        String(form.get("isReshareDisabledByAuthor") ?? "") === "true";
 
       const singleFile = form.get("image");
       if (singleFile instanceof File && singleFile.size > 0) {
@@ -220,6 +229,27 @@ export async function POST(request: Request) {
           reshareParentUrn: reshareParentUrn || null,
           isReshareDisabledByAuthor,
         });
+    await persistLinkedInPostToClientStorage({
+      workspaceId: clientId,
+      userId,
+      postUrn: result.postUrn,
+      organizationId: isMemberPost ? undefined : organizationId,
+      authorUrn: isMemberPost ? authorUrn : undefined,
+      commentary,
+      asDraft,
+      mediaType:
+        images.length > 0
+          ? "image"
+          : article
+            ? "article"
+            : poll
+              ? "poll"
+              : reshareParentUrn
+                ? "reshare"
+                : "text",
+      mediaRefs: article?.source ? [article.source] : [],
+      status: asDraft ? "draft" : "published",
+    });
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     return handleCommunityRouteError(err, "posts POST");
@@ -227,12 +257,13 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
+  let clientId: string;
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "publish");
+    clientId = workspaceId;
+  } catch (err) {
+    return linkedInRouteError(err);
   }
 
   let body: {
@@ -311,12 +342,13 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
+  let clientId: string;
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "publish");
+    clientId = workspaceId;
+  } catch (err) {
+    return linkedInRouteError(err);
   }
 
   const url = new URL(request.url);

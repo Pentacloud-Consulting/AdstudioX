@@ -3,7 +3,6 @@ import { getAdAccountAnalyticsForClient } from "../lib/linkedin/analytics";
 import { storageRouter } from "../Storage/core";
 
 export interface ExportLinkedInReportParams {
-  clientId: string;
   workspaceId: string;
   adAccountId: string | number;
   days: 7 | 30 | 90;
@@ -13,7 +12,7 @@ export async function exportLinkedInReportToStorage(
   params: ExportLinkedInReportParams
 ) {
   const analytics = await getAdAccountAnalyticsForClient({
-    clientId: params.clientId,
+    workspaceId: params.workspaceId,
     adAccountId: params.adAccountId,
     days: params.days,
   });

@@ -34,23 +34,33 @@ function resolveLinkedInRedirectUri(
   callbackPath: string,
   requestOrigin?: string
 ): string {
-  if (requestOrigin && /^https?:\/\//i.test(requestOrigin.trim())) {
-    return `${getPublicAppOrigin(requestOrigin)}${callbackPath}`;
-  }
   const configured = process.env[envName]?.trim();
   if (configured && !PLACEHOLDER_VALUE.test(configured)) {
     return configured;
   }
-  return requireEnv(envName);
+
+  if (
+    process.env.NODE_ENV === "production" &&
+    !process.env.APP_PUBLIC_URL?.trim() &&
+    !(requestOrigin && /^https:\/\//i.test(requestOrigin.trim()))
+  ) {
+    throw new Error(
+      `APP_PUBLIC_URL or ${envName} must be configured in production.`
+    );
+  }
+
+  const origin = getPublicAppOrigin(requestOrigin);
+  return `${origin}${callbackPath}`;
 }
 
 /**
- * Returns per-app LinkedIn OAuth & API configuration from environment variables.
- * Supports "ads" (Advertising API), "community" (Community Management API), and "member".
+ * Single credential resolution function for shared AdStudioX LinkedIn apps
+ * ("ads", "community", "member"). Computes redirect URIs from the platform's
+ * public origin helper + fixed callback paths, with env values as overrides.
  */
-export function getLinkedInAppConfig(
+export function resolveLinkedInAppConfig(
   appKey: LinkedInAppKey = "ads",
-  requestOrigin?: string
+  origin?: string
 ): LinkedInAppConfig {
   if (appKey === "ads") {
     return {
@@ -60,7 +70,7 @@ export function getLinkedInAppConfig(
       redirectUri: resolveLinkedInRedirectUri(
         "LINKEDIN_ADS_REDIRECT_URI",
         "/v1/auth/linkedin/callback",
-        requestOrigin
+        origin
       ),
       scopes: process.env.LINKEDIN_ADS_SCOPES?.trim() || DEFAULT_ADS_SCOPES,
       apiVersion: process.env.LINKEDIN_API_VERSION?.trim() || "",
@@ -75,7 +85,7 @@ export function getLinkedInAppConfig(
       redirectUri: resolveLinkedInRedirectUri(
         "LINKEDIN_COMMUNITY_REDIRECT_URI",
         "/v1/auth/linkedin/community/callback",
-        requestOrigin
+        origin
       ),
       scopes:
         process.env.LINKEDIN_COMMUNITY_SCOPES?.trim() ||
@@ -96,7 +106,7 @@ export function getLinkedInAppConfig(
       redirectUri: resolveLinkedInRedirectUri(
         "LINKEDIN_MEMBER_REDIRECT_URI",
         "/v1/auth/linkedin/member/callback",
-        requestOrigin
+        origin
       ),
       scopes:
         process.env.LINKEDIN_MEMBER_SCOPES?.trim() || DEFAULT_MEMBER_SCOPES,
@@ -106,6 +116,8 @@ export function getLinkedInAppConfig(
 
   throw new Error(`Unsupported LinkedIn app key: ${String(appKey)}`);
 }
+
+export const getLinkedInAppConfig = resolveLinkedInAppConfig;
 
 /**
  * Whether personal profile ("member") posting is enabled (defaults to false).

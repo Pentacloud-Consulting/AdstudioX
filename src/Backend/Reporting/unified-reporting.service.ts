@@ -216,11 +216,16 @@ export async function getUnifiedCrossPlatformReport(
 
   // 2. LinkedIn Ads Analytics
   try {
-    const liConn = await linkedInStore.getConnectionByClient(params.clientId, "ads");
+    const liConn = await linkedInStore.getConnectionByWorkspace(
+      params.workspaceId,
+      "ads"
+    );
     if (!liConn) {
       liChannel.statusMessage = "No LinkedIn Ads account connected.";
     } else {
-      const adAccounts = await linkedInStore.getAdAccountsByClient(params.clientId);
+      const adAccounts = await linkedInStore.getAdAccountsByWorkspace(
+        params.workspaceId
+      );
       const targetAdAccountId =
         params.adAccountId?.trim() || adAccounts[0]?.accountId || "";
       liChannel.connected = true;
@@ -234,7 +239,7 @@ export async function getUnifiedCrossPlatformReport(
 
       if (targetAdAccountId) {
         const liAnalytics = await getAdAccountAnalyticsForClient({
-          clientId: params.clientId,
+          workspaceId: params.workspaceId,
           adAccountId: targetAdAccountId,
           days,
         });

@@ -6,7 +6,7 @@ import { test } from "vitest";
 
 import { parseCsv, toCsv } from "../../src/Backend/lib/csv";
 import { hashEmail } from "../../src/Backend/lib/crypto/hash";
-import { encryptToken } from "../../src/Backend/lib/crypto/tokens";
+import { encryptSecret } from "../../src/Backend/Security/crypto";
 import {
   addCompaniesChunkForClient,
   addCompaniesToAudience,
@@ -81,7 +81,7 @@ test(
         await assert.rejects(
           () =>
             createAudienceForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               audienceName: "Bad Type",
               audienceType: "lookalike",
@@ -93,9 +93,9 @@ test(
         );
 
         const conn = await store.upsertConnection({
-          clientId: "client-1",
+          workspaceId: "client-1",
           appKey: "ads",
-          encryptedAccessToken: encryptToken(secretToken),
+          encryptedAccessToken: encryptSecret(secretToken),
           encryptedRefreshToken: null,
           accessTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
           refreshTokenExpiresAt: null,
@@ -171,7 +171,7 @@ test(
 
         // 1. Contact list chunked create + add-users + cap enforcement
         const createdUsers = await createAudienceForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           audienceName: "Contacts Seed",
           audienceType: "contact_list",
@@ -180,7 +180,7 @@ test(
         assert.equal(createdUsers.segmentId, "seg-1");
 
         const chunk1 = await addUsersChunkForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           segmentId: "seg-1",
           emails: [secretEmail, "bad-row"],
@@ -201,7 +201,7 @@ test(
         await assert.rejects(
           () =>
             addUsersChunkForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               segmentId: "seg-1",
               emails: ["a@example.com", "b@example.com"],
@@ -218,7 +218,7 @@ test(
         await assert.rejects(
           () =>
             addUsersChunkForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "999999",
               segmentId: "seg-1",
               emails: ["a@example.com"],
@@ -231,7 +231,7 @@ test(
 
         // 2. Company list (ABM) create + add-companies
         const createdCompanies = await createAudienceForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           audienceName: "ABM Target List",
           audienceType: "company_list",
@@ -240,7 +240,7 @@ test(
         assert.equal(createdCompanies.segmentId, "seg-2");
 
         const companyChunk = await addCompaniesChunkForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           segmentId: "seg-2",
           companies: [
@@ -263,7 +263,7 @@ test(
 
         // 3. List audiences
         const listed = await listAudiencesForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           store,
         });
@@ -284,7 +284,7 @@ test(
         await assert.rejects(
           () =>
             createAudienceForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               audienceName: "Net Err",
               audienceType: "contact_list",
@@ -299,7 +299,7 @@ test(
         await assert.rejects(
           () =>
             listAudiencesForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               store,
             }),
@@ -318,7 +318,7 @@ test(
         await assert.rejects(
           () =>
             addUsersChunkForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               segmentId: "seg-1",
               emails: ["x@example.com"],

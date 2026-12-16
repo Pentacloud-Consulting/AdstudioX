@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "vitest";
 
 import { hashEmail } from "../../src/Backend/lib/crypto/hash";
-import { encryptToken } from "../../src/Backend/lib/crypto/tokens";
+import { encryptSecret } from "../../src/Backend/Security/crypto";
 import {
   addUsersToAudience,
   LinkedInAudienceError,
@@ -172,9 +172,9 @@ test(
       try {
         // 1. Missing rw_dmp_segments scope
         const conn = await store.upsertConnection({
-          clientId: "client-1",
+          workspaceId: "client-1",
           appKey: "ads",
-          encryptedAccessToken: encryptToken(secretToken),
+          encryptedAccessToken: encryptSecret(secretToken),
           encryptedRefreshToken: null,
           accessTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
           refreshTokenExpiresAt: null,
@@ -184,7 +184,7 @@ test(
         await assert.rejects(
           () =>
             syncLinkedInAudienceForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               audienceName: "Test Audience",
               emails: [rawEmail],
@@ -196,9 +196,9 @@ test(
 
         // 2. Grant rw_dmp_segments, but no discovered ad accounts -> ad_account_not_found
         await store.upsertConnection({
-          clientId: "client-1",
+          workspaceId: "client-1",
           appKey: "ads",
-          encryptedAccessToken: encryptToken(secretToken),
+          encryptedAccessToken: encryptSecret(secretToken),
           encryptedRefreshToken: null,
           accessTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
           refreshTokenExpiresAt: null,
@@ -208,7 +208,7 @@ test(
         await assert.rejects(
           () =>
             syncLinkedInAudienceForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               audienceName: "Test Audience",
               emails: [rawEmail],
@@ -245,7 +245,7 @@ test(
         }) as typeof fetch;
 
         const res = await syncLinkedInAudienceForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           audienceName: "Test Audience",
           emails: [rawEmail, "  sensitive.person@example.com ", "bad-email"],
@@ -279,7 +279,7 @@ test(
         await assert.rejects(
           () =>
             syncLinkedInAudienceForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               audienceName: "Test Audience",
               emails: [rawEmail],

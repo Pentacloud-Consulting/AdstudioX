@@ -1,5 +1,5 @@
 import { CampaignAnalysisServiceError } from "../Campaign Analysis/analysis.types";
-import { decryptToken } from "@/Backend/lib/crypto/tokens";
+import { decryptSecret } from "@/Backend/Security/crypto";
 import { toSponsoredAccountUrn } from "@/Backend/lib/linkedin/audiences";
 import { LINKEDIN_AD_ANALYTICS_URL } from "@/Backend/lib/linkedin/analytics";
 import { linkedInStore } from "@/Backend/lib/linkedin/store";
@@ -42,10 +42,10 @@ function buildLinkedInDateRangeParam(fromDate: string, toDate: string): string {
 }
 
 export async function listLinkedInAdAccountOptions(
-  clientId: string
+  workspaceId: string
 ): Promise<LinkedInAdAccountOption[]> {
   const accounts = await linkedInStore
-    .getAdAccountsByClient(clientId)
+    .getAdAccountsByWorkspace(workspaceId)
     .catch(() => []);
   return accounts.map((acc) => ({
     id: acc.accountId,
@@ -57,7 +57,7 @@ export async function listLinkedInAdAccountOptions(
 }
 
 export async function fetchLinkedInPaidCampaignAnalytics(params: {
-  clientId: string;
+  workspaceId: string;
   adAccountId?: string | null;
   campaignName: string;
   plannedBudget: number;
@@ -65,7 +65,10 @@ export async function fetchLinkedInPaidCampaignAnalytics(params: {
   fromDate: string;
   toDate: string;
 }): Promise<PaidCampaignMetricsSummary> {
-  const conn = await linkedInStore.getConnectionByClient(params.clientId, "ads");
+  const conn = await linkedInStore.getConnectionByWorkspace(
+    params.workspaceId,
+    "ads"
+  );
   if (!conn || conn.status !== "connected") {
     throw new CampaignAnalysisServiceError(
       "no_account",
@@ -82,7 +85,9 @@ export async function fetchLinkedInPaidCampaignAnalytics(params: {
     );
   }
 
-  const accounts = await linkedInStore.getAdAccountsByClient(params.clientId);
+  const accounts = await linkedInStore.getAdAccountsByWorkspace(
+    params.workspaceId
+  );
   const targetAccount =
     (params.adAccountId
       ? accounts.find(
@@ -99,7 +104,7 @@ export async function fetchLinkedInPaidCampaignAnalytics(params: {
   }
 
   const apiVersion = process.env.LINKEDIN_API_VERSION?.trim() || "202601";
-  const accessToken = decryptToken(conn.encryptedAccessToken);
+  const accessToken = decryptSecret(conn.encryptedAccessToken);
   const accountUrn = toSponsoredAccountUrn(targetAccount.accountId);
   const encodedUrn = encodeURIComponent(accountUrn);
   const dateRange = buildLinkedInDateRangeParam(params.fromDate, params.toDate);

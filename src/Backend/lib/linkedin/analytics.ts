@@ -1,4 +1,4 @@
-import { decryptToken } from "../crypto/tokens";
+import { decryptSecret } from "@/Backend/Security/crypto";
 import { toSponsoredAccountUrn } from "./audiences";
 import { linkedInStore, type LinkedInStore } from "./store";
 
@@ -272,7 +272,7 @@ export async function getAdAccountAnalytics(
 }
 
 export interface ClientAnalyticsRequest {
-  clientId: string;
+  workspaceId: string;
   adAccountId: string | number;
   days: number;
   store?: LinkedInStore;
@@ -303,7 +303,7 @@ export async function getAdAccountAnalyticsForClient(
   const apiVersion =
     params.apiVersion ?? process.env.LINKEDIN_API_VERSION?.trim() ?? "";
 
-  const connection = await store.getConnectionByClient(params.clientId, "ads");
+  const connection = await store.getConnectionByWorkspace(params.workspaceId, "ads");
   if (!connection || connection.status !== "connected") {
     throw new LinkedInAnalyticsError(
       400,
@@ -331,7 +331,7 @@ export async function getAdAccountAnalyticsForClient(
     );
   }
 
-  const ownedAccounts = await store.getAdAccountsByClient(params.clientId);
+  const ownedAccounts = await store.getAdAccountsByWorkspace(params.workspaceId);
   const matchedAccount = ownedAccounts.find(
     (acc) =>
       acc.urn === targetUrn ||
@@ -350,7 +350,7 @@ export async function getAdAccountAnalyticsForClient(
   const startDate = new Date(endDate);
   startDate.setUTCDate(startDate.getUTCDate() - (params.days - 1));
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
 
   return getAdAccountAnalytics(
     accessToken,

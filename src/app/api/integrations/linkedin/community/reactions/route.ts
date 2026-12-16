@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedClientId } from "@/Backend/lib/linkedin/auth";
+import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
+import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
 import {
   createReactionForClient,
   deleteReactionForClient,
@@ -7,12 +9,13 @@ import {
 } from "@/Backend/lib/linkedin/community";
 
 export async function POST(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
+  let clientId: string;
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "comment");
+    clientId = workspaceId;
+  } catch (err) {
+    return linkedInRouteError(err);
   }
 
   let body: {
@@ -81,12 +84,13 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
+  let clientId: string;
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "comment");
+    clientId = workspaceId;
+  } catch (err) {
+    return linkedInRouteError(err);
   }
 
   const url = new URL(request.url);

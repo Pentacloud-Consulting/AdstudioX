@@ -10,6 +10,7 @@ import {
   updatePaidLeadStatus,
   type PaidLeadStatus,
 } from "@/Backend/Campaigns/Paid Ads";
+import { getClientByosDbContext } from "@/Backend/DB/clientByosDb";
 
 const patchStatusSchema = z.object({
   id: z.string().trim().min(1),
@@ -28,11 +29,20 @@ export async function GET(request: Request) {
         : "all"
     ) as PaidLeadStatus | "all";
 
+    const byos = await getClientByosDbContext({
+      workspaceId: ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
+    });
+
     const data = await listPaidLeadsOverview(ctx.workspaceId, {
       campaignId,
       status,
     });
-    return NextResponse.json({ ok: true, data });
+    return NextResponse.json({
+      ok: true,
+      storageConnected: Boolean(byos),
+      data,
+    });
   } catch (err) {
     if (err instanceof UnauthorizedError || err instanceof ForbiddenError) {
       return NextResponse.json(

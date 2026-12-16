@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { evictClientByosDb } from "@/Backend/DB/clientByosDb";
 import { requireAuthenticatedOrg } from "../middleware/auth.middleware";
 import { enforceRateLimit } from "../middleware/rateLimit.middleware";
 import { recordAuditEvent } from "../services/audit.service";
@@ -27,6 +28,7 @@ export async function connectController(request: Request): Promise<NextResponse>
 
     // Evict previous pooled connection before storing rotated credentials
     await evictClientForOrg(auth.orgId);
+    await evictClientByosDb(auth.orgId);
 
     const connector = await saveEncryptedConnector({
       orgId: auth.orgId,

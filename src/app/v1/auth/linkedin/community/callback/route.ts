@@ -1,107 +1,110 @@
-import { getRequestOrigin } from "@/Backend/Config/env";
-import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { encryptToken } from "@/Backend/lib/crypto/tokens";
 import {
-  getAuthenticatedClientId,
-  isSecureRequest,
-  LINKEDIN_COMMUNITY_STATE_COOKIE_NAME,
-  safeVerifyState,
-} from "@/Backend/lib/linkedin/auth";
+  ForbiddenError,
+  UnauthorizedError,
+} from "@/Backend/Auth/workspaceSession";
+import { getPublicAppOrigin, getRequestOrigin } from "@/Backend/Config/env";
+import { recordLinkedInAuditEvent } from "@/Backend/lib/linkedin/audit";
+import { consumeLinkedInOAuthState } from "@/Backend/lib/linkedin/auth";
 import { exchangeCodeForToken } from "@/Backend/lib/linkedin/client";
 import { getAdministeredOrganizations } from "@/Backend/lib/linkedin/community";
 import {
-  getLinkedInAppConfig,
   requireLinkedInApiVersion,
+  resolveLinkedInAppConfig,
 } from "@/Backend/lib/linkedin/config";
+import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
+import { assertCan } from "@/Backend/lib/linkedin/policy";
 import { linkedInStore } from "@/Backend/lib/linkedin/store";
+import { encryptSecret } from "@/Backend/Security/crypto";
+import { safeLog } from "@/Backend/Security/logger";
 
 function redirectToDashboard(
-  request: Request,
-  status: "community_connected" | "community_error",
+  origin: string,
+  status: "connected" | "error",
   reason?: string
 ): NextResponse {
-  const target = new URL("/dashboard", getRequestOrigin(request));
-  target.searchParams.set("linkedin", status);
-  if (reason) {
-    target.searchParams.set("reason", reason);
-  }
-
-  const response = NextResponse.redirect(target);
-  response.cookies.set(LINKEDIN_COMMUNITY_STATE_COOKIE_NAME, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isSecureRequest(request),
-    path: "/",
-    maxAge: 0,
-  });
-  return response;
+  const target = new URL("/dashboard?tab=linkedin", origin);
+  target.searchParams.set("linkedin_community", status);
+  if (reason) target.searchParams.set("reason", reason);
+  return NextResponse.redirect(target);
 }
 
 export async function GET(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.redirect(
-      new URL("/login?error=session_required", getRequestOrigin(request))
-    );
+  const origin = getPublicAppOrigin(getRequestOrigin(request));
+
+  let ctx;
+  let workspaceId: string;
+  try {
+    const context = await requireLinkedInContext();
+    ctx = context.ctx;
+    workspaceId = context.workspaceId;
+    assertCan(ctx, "connect");
+  } catch (err) {
+    if (err instanceof UnauthorizedError) {
+      return NextResponse.redirect(new URL("/login?error=session_required", origin));
+    }
+    if (err instanceof ForbiddenError) {
+      return redirectToDashboard(origin, "error", "forbidden");
+    }
+    return redirectToDashboard(origin, "error", "database_not_configured");
   }
 
   const url = new URL(request.url);
   const oauthError = url.searchParams.get("error");
   if (oauthError) {
-    return redirectToDashboard(request, "community_error", oauthError);
+    return redirectToDashboard(origin, "error", oauthError);
   }
 
-  const cookieStore = await cookies();
-  const expectedState = cookieStore.get(
-    LINKEDIN_COMMUNITY_STATE_COOKIE_NAME
-  )?.value;
   const providedState = url.searchParams.get("state");
+  if (!providedState) {
+    return redirectToDashboard(origin, "error", "state_mismatch");
+  }
 
-  if (!safeVerifyState(expectedState, providedState)) {
-    return redirectToDashboard(request, "community_error", "state_mismatch");
+  const stateRecord = await consumeLinkedInOAuthState({
+    rawState: providedState,
+    workspaceId,
+    userId: ctx.userId,
+    appKey: "community",
+  });
+  if (!stateRecord) {
+    return redirectToDashboard(origin, "error", "state_mismatch");
   }
 
   const code = url.searchParams.get("code");
   if (!code) {
-    return redirectToDashboard(request, "community_error", "missing_code");
+    return redirectToDashboard(origin, "error", "missing_code");
   }
 
   let config;
   let apiVersion: string;
   try {
-    config = getLinkedInAppConfig("community", getRequestOrigin(request));
+    config = resolveLinkedInAppConfig("community", origin);
     apiVersion = requireLinkedInApiVersion(config);
   } catch (err) {
-    console.error(
-      "[linkedin-community] config_error:",
-      err instanceof Error ? err.message : "Invalid configuration"
-    );
-    return redirectToDashboard(request, "community_error", "config_error");
+    safeLog("error", "linkedin.community.config_error", {
+      workspaceId,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+    return redirectToDashboard(origin, "error", "config_error");
   }
 
   let tokenRes;
   try {
-    tokenRes = await exchangeCodeForToken(config, code);
-  } catch {
-    return redirectToDashboard(
-      request,
-      "community_error",
-      "token_exchange_failed"
+    tokenRes = await exchangeCodeForToken(
+      { ...config, redirectUri: stateRecord.redirectUri },
+      code
     );
+  } catch {
+    safeLog("error", "linkedin.community.token_exchange_failed", { workspaceId });
+    return redirectToDashboard(origin, "error", "token_exchange_failed");
   }
 
   let connectionId: string;
   try {
-    const encryptedAccessToken = encryptToken(tokenRes.accessToken);
-    let encryptedRefreshToken: string | null = null;
-    if (tokenRes.refreshToken) {
-      encryptedRefreshToken = encryptToken(tokenRes.refreshToken);
-    } else {
-      console.warn(
-        "[linkedin-community] No refresh_token returned during OAuth callback; storing null."
-      );
-    }
+    const encryptedAccessToken = encryptSecret(tokenRes.accessToken);
+    const encryptedRefreshToken = tokenRes.refreshToken
+      ? encryptSecret(tokenRes.refreshToken)
+      : null;
 
     const nowMs = Date.now();
     const accessTokenExpiresAt = new Date(
@@ -118,23 +121,26 @@ export async function GET(request: Request) {
         : config.scopes.split(/[\s,]+/).filter(Boolean);
 
     const connection = await linkedInStore.upsertConnection({
-      clientId,
+      workspaceId,
       appKey: "community",
+      connectedByUserId: ctx.userId,
       encryptedAccessToken,
       encryptedRefreshToken,
       accessTokenExpiresAt,
       refreshTokenExpiresAt,
       grantedScopes,
       status: "connected",
-      refreshedAt: null,
+      lastError: null,
+      // Token issue time: the cron refreshes 45 days after this.
+      refreshedAt: new Date(nowMs).toISOString(),
     });
     connectionId = connection.id;
   } catch (err) {
-    console.error(
-      "[linkedin-community] store_failed:",
-      err instanceof Error ? err.message : "Failed to save connection"
-    );
-    return redirectToDashboard(request, "community_error", "store_failed");
+    safeLog("error", "linkedin.community.store_failed", {
+      workspaceId,
+      errorName: err instanceof Error ? err.name : "unknown",
+    });
+    return redirectToDashboard(origin, "error", "store_failed");
   }
 
   try {
@@ -144,16 +150,19 @@ export async function GET(request: Request) {
     );
     await linkedInStore.replaceOrganizationPagesForConnection(
       connectionId,
-      clientId,
+      workspaceId,
       pages
     );
+    await recordLinkedInAuditEvent({
+      workspaceId,
+      userId: ctx.userId,
+      action: "connect",
+      target: "community",
+      metadata: { pageCount: pages.length },
+    });
   } catch {
-    return redirectToDashboard(
-      request,
-      "community_error",
-      "page_discovery_failed"
-    );
+    return redirectToDashboard(origin, "error", "page_discovery_failed");
   }
 
-  return redirectToDashboard(request, "community_connected");
+  return redirectToDashboard(origin, "connected");
 }

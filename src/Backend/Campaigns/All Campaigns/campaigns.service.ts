@@ -1,7 +1,11 @@
 import crypto from "crypto";
 import { ObjectId } from "mongodb";
+import {
+  getClientByosDbContext,
+  requireClientByosDbContext,
+} from "@/Backend/DB/clientByosDb";
 import { getCollections } from "@/Backend/DB/models";
-import { getDb, isMongoConfigured } from "@/Backend/DB/mongodb";
+import { isMongoConfigured } from "@/Backend/DB/mongodb";
 import { storageRouter } from "@/Backend/Storage/core";
 import { linkedInStore } from "@/Backend/lib/linkedin/store";
 import type {
@@ -21,8 +25,9 @@ interface StoredCampaignDoc extends Omit<CampaignRecord, "id"> {
 
 export async function getConnectedSocialTargets(
   workspaceId: string,
-  clientEmail: string
+  _clientEmail?: string
 ): Promise<ConnectedSocialTarget[]> {
+  void _clientEmail;
   const targets: ConnectedSocialTarget[] = [];
 
   if (isMongoConfigured() && ObjectId.isValid(workspaceId)) {
@@ -48,8 +53,8 @@ export async function getConnectedSocialTargets(
   }
 
   const [adAccounts, orgPages] = await Promise.all([
-    linkedInStore.getAdAccountsByClient(clientEmail).catch(() => []),
-    linkedInStore.getOrganizationPagesByClient(clientEmail).catch(() => []),
+    linkedInStore.getAdAccountsByWorkspace(workspaceId).catch(() => []),
+    linkedInStore.getOrganizationPagesByWorkspace(workspaceId).catch(() => []),
   ]);
 
   for (const acc of adAccounts) {
@@ -77,11 +82,19 @@ export async function listCampaigns(params: {
   workspaceId: string;
   channel?: CampaignChannel | "all";
   status?: CampaignStatus | "all";
+  storageOrgId?: string;
+  workspaceSlug?: string;
 }): Promise<CampaignRecord[]> {
-  if (!isMongoConfigured()) return [];
+  const byos = await getClientByosDbContext({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
+  if (!byos) return [];
 
-  const db = await getDb();
-  const filter: Record<string, unknown> = { workspaceId: params.workspaceId };
+  const filter: Record<string, unknown> = {
+    workspaceId: { $in: byos.acceptedWorkspaceIds },
+  };
   if (params.channel && params.channel !== "all") {
     filter.channel = params.channel;
   }
@@ -89,7 +102,7 @@ export async function listCampaigns(params: {
     filter.status = params.status;
   }
 
-  return db
+  return byos.db
     .collection<StoredCampaignDoc>(COLLECTION_NAME)
     .find(filter, { projection: { _id: 0 } })
     .sort({ createdAt: -1 })
@@ -99,26 +112,33 @@ export async function listCampaigns(params: {
 
 export async function getCampaignById(
   workspaceId: string,
-  campaignId: string
+  campaignId: string,
+  options?: { storageOrgId?: string; workspaceSlug?: string }
 ): Promise<CampaignRecord | null> {
-  if (!isMongoConfigured()) return null;
+  const byos = await getClientByosDbContext({
+    storageOrgId: options?.storageOrgId,
+    workspaceId,
+    workspaceSlug: options?.workspaceSlug,
+  });
+  if (!byos) return null;
 
-  const db = await getDb();
-  const doc = await db
+  const doc = await byos.db
     .collection<StoredCampaignDoc>(COLLECTION_NAME)
     .findOne(
-      { workspaceId, id: campaignId },
+      { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: campaignId },
       { projection: { _id: 0 } }
     );
   return doc ?? null;
 }
 
 export async function createCampaign(
-  input: CreateCampaignInput
+  input: CreateCampaignInput & { workspaceSlug?: string }
 ): Promise<CampaignRecord> {
-  if (!isMongoConfigured()) {
-    throw new Error("Connect a BYOS database before creating campaigns.");
-  }
+  const byos = await requireClientByosDbContext({
+    storageOrgId: input.storageOrgId,
+    workspaceId: input.workspaceId,
+    workspaceSlug: input.workspaceSlug,
+  });
 
   const now = new Date().toISOString();
   const record: CampaignRecord = {
@@ -152,8 +172,9 @@ export async function createCampaign(
     updatedAt: now,
   };
 
-  const db = await getDb();
-  await db.collection<StoredCampaignDoc>(COLLECTION_NAME).insertOne({ ...record });
+  await byos.db
+    .collection<StoredCampaignDoc>(COLLECTION_NAME)
+    .insertOne({ ...record });
 
   await storageRouter
     .write(
@@ -174,18 +195,30 @@ export async function updateCampaignStatus(params: {
   workspaceId: string;
   campaignId: string;
   status: CampaignStatus;
+  storageOrgId?: string;
+  workspaceSlug?: string;
 }): Promise<CampaignRecord | null> {
   return updateCampaign({
     workspaceId: params.workspaceId,
     campaignId: params.campaignId,
     status: params.status,
+    storageOrgId: params.storageOrgId,
+    workspaceSlug: params.workspaceSlug,
   });
 }
 
 export async function updateCampaign(
-  input: import("./campaigns.types").UpdateCampaignInput
+  input: import("./campaigns.types").UpdateCampaignInput & {
+    storageOrgId?: string;
+    workspaceSlug?: string;
+  }
 ): Promise<CampaignRecord | null> {
-  if (!isMongoConfigured()) return null;
+  const byos = await getClientByosDbContext({
+    storageOrgId: input.storageOrgId,
+    workspaceId: input.workspaceId,
+    workspaceSlug: input.workspaceSlug,
+  });
+  if (!byos) return null;
 
   const setFields: Partial<StoredCampaignDoc> = {
     updatedAt: new Date().toISOString(),
@@ -233,11 +266,10 @@ export async function updateCampaign(
   if (input.remoteAdId !== undefined) setFields.remoteAdId = input.remoteAdId;
   if (input.remoteStatus !== undefined) setFields.remoteStatus = input.remoteStatus;
 
-  const db = await getDb();
-  const res = await db
+  const res = await byos.db
     .collection<StoredCampaignDoc>(COLLECTION_NAME)
     .findOneAndUpdate(
-      { workspaceId: input.workspaceId, id: input.campaignId },
+      { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: input.campaignId },
       { $set: setFields },
       { returnDocument: "after", projection: { _id: 0 } }
     );
@@ -248,13 +280,22 @@ export async function updateCampaign(
 export async function deleteCampaign(params: {
   workspaceId: string;
   campaignId: string;
+  storageOrgId?: string;
+  workspaceSlug?: string;
 }): Promise<boolean> {
-  if (!isMongoConfigured()) return false;
+  const byos = await getClientByosDbContext({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
+  if (!byos) return false;
 
-  const db = await getDb();
-  const result = await db
+  const result = await byos.db
     .collection<StoredCampaignDoc>(COLLECTION_NAME)
-    .deleteOne({ workspaceId: params.workspaceId, id: params.campaignId });
+    .deleteOne({
+      workspaceId: { $in: byos.acceptedWorkspaceIds },
+      id: params.campaignId,
+    });
 
   return result.deletedCount > 0;
 }

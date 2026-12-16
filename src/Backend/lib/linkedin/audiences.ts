@@ -1,5 +1,5 @@
 import { hashEmail } from "../crypto/hash";
-import { decryptToken } from "../crypto/tokens";
+import { decryptSecret } from "@/Backend/Security/crypto";
 import {
   linkedInStore,
   type LinkedInAudienceType,
@@ -611,7 +611,7 @@ export async function addUsersToAudience(
 }
 
 export interface SyncAudienceRequest {
-  clientId: string;
+  workspaceId: string;
   adAccountId: string | number;
   audienceName: string;
   emails: unknown;
@@ -659,7 +659,7 @@ export async function syncLinkedInAudienceForClient(
     );
   }
 
-  const connection = await store.getConnectionByClient(params.clientId, "ads");
+  const connection = await store.getConnectionByWorkspace(params.workspaceId, "ads");
   if (!connection || connection.status !== "connected") {
     throw new LinkedInAudienceError(
       400,
@@ -677,7 +677,7 @@ export async function syncLinkedInAudienceForClient(
   }
 
   const targetUrn = toSponsoredAccountUrn(params.adAccountId);
-  const ownedAccounts = await store.getAdAccountsByClient(params.clientId);
+  const ownedAccounts = await store.getAdAccountsByWorkspace(params.workspaceId);
   const ownsAccount = ownedAccounts.some(
     (acc) =>
       acc.urn === targetUrn ||
@@ -712,7 +712,7 @@ export async function syncLinkedInAudienceForClient(
     );
   }
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   const { segmentId } = await createAudience(
     accessToken,
     targetUrn,
@@ -739,11 +739,11 @@ export async function syncLinkedInAudienceForClient(
 
 async function requireConnectedAccount(
   store: LinkedInStore,
-  clientId: string,
+  workspaceId: string,
   adAccountId: string | number,
   requiredScope: string
 ) {
-  const connection = await store.getConnectionByClient(clientId, "ads");
+  const connection = await store.getConnectionByWorkspace(workspaceId, "ads");
   if (!connection || connection.status !== "connected") {
     throw new LinkedInAudienceError(
       400,
@@ -761,7 +761,7 @@ async function requireConnectedAccount(
   }
 
   const targetUrn = toSponsoredAccountUrn(adAccountId);
-  const ownedAccounts = await store.getAdAccountsByClient(clientId);
+  const ownedAccounts = await store.getAdAccountsByWorkspace(workspaceId);
   const ownsAccount = ownedAccounts.some(
     (acc) =>
       acc.urn === targetUrn ||
@@ -780,7 +780,7 @@ async function requireConnectedAccount(
 }
 
 export async function createAudienceForClient(params: {
-  clientId: string;
+  workspaceId: string;
   adAccountId: string | number;
   audienceName: string;
   audienceType: string;
@@ -804,12 +804,12 @@ export async function createAudienceForClient(params: {
 
   const { connection, targetUrn } = await requireConnectedAccount(
     store,
-    params.clientId,
+    params.workspaceId,
     params.adAccountId,
     "rw_dmp_segments"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   const { segmentId } = await createAudience(
     accessToken,
     targetUrn,
@@ -822,7 +822,7 @@ export async function createAudienceForClient(params: {
 
   await store.saveAudienceMetadata({
     segmentId,
-    clientId: params.clientId,
+    workspaceId: params.workspaceId,
     adAccountId: targetUrn,
     audienceType: params.audienceType as LinkedInAudienceType,
     name: params.audienceName.trim(),
@@ -840,7 +840,7 @@ export interface ChunkUploadResult {
 }
 
 export async function addUsersChunkForClient(params: {
-  clientId: string;
+  workspaceId: string;
   adAccountId: string | number;
   segmentId: string;
   emails: unknown;
@@ -876,13 +876,13 @@ export async function addUsersChunkForClient(params: {
 
   const { connection, targetUrn } = await requireConnectedAccount(
     store,
-    params.clientId,
+    params.workspaceId,
     params.adAccountId,
     "rw_dmp_segments"
   );
 
   const metadata = await store.getAudienceMetadata(
-    params.clientId,
+    params.workspaceId,
     params.segmentId
   );
   if (
@@ -919,7 +919,7 @@ export async function addUsersChunkForClient(params: {
   let succeeded = 0;
   let failed = 0;
   if (uniqueHashes.size > 0) {
-    const accessToken = decryptToken(connection.encryptedAccessToken);
+    const accessToken = decryptSecret(connection.encryptedAccessToken);
     const uploadRes = await addUsersToAudience(
       accessToken,
       params.segmentId,
@@ -931,7 +931,7 @@ export async function addUsersChunkForClient(params: {
     failed = uploadRes.totalFailed;
   }
 
-  await store.incrementAudienceCounts(params.clientId, params.segmentId, {
+  await store.incrementAudienceCounts(params.workspaceId, params.segmentId, {
     received: params.emails.length,
     valid: uniqueHashes.size,
     skippedInvalid,
@@ -949,7 +949,7 @@ export async function addUsersChunkForClient(params: {
 }
 
 export async function addCompaniesChunkForClient(params: {
-  clientId: string;
+  workspaceId: string;
   adAccountId: string | number;
   segmentId: string;
   companies: unknown;
@@ -985,13 +985,13 @@ export async function addCompaniesChunkForClient(params: {
 
   const { connection, targetUrn } = await requireConnectedAccount(
     store,
-    params.clientId,
+    params.workspaceId,
     params.adAccountId,
     "rw_dmp_segments"
   );
 
   const metadata = await store.getAudienceMetadata(
-    params.clientId,
+    params.workspaceId,
     params.segmentId
   );
   if (
@@ -1031,7 +1031,7 @@ export async function addCompaniesChunkForClient(params: {
   let succeeded = 0;
   let failed = 0;
   if (deduped.size > 0) {
-    const accessToken = decryptToken(connection.encryptedAccessToken);
+    const accessToken = decryptSecret(connection.encryptedAccessToken);
     const uploadRes = await addCompaniesToAudience(
       accessToken,
       params.segmentId,
@@ -1043,7 +1043,7 @@ export async function addCompaniesChunkForClient(params: {
     failed = uploadRes.totalFailed;
   }
 
-  await store.incrementAudienceCounts(params.clientId, params.segmentId, {
+  await store.incrementAudienceCounts(params.workspaceId, params.segmentId, {
     received: params.companies.length,
     valid: deduped.size,
     skippedInvalid,
@@ -1061,7 +1061,7 @@ export async function addCompaniesChunkForClient(params: {
 }
 
 export async function listAudiencesForClient(params: {
-  clientId: string;
+  workspaceId: string;
   adAccountId: string | number;
   store?: LinkedInStore;
   apiVersion?: string;
@@ -1072,12 +1072,12 @@ export async function listAudiencesForClient(params: {
 
   const { connection, targetUrn } = await requireConnectedAccount(
     store,
-    params.clientId,
+    params.workspaceId,
     params.adAccountId,
     "rw_dmp_segments"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   const audiences = await listAudiencesForAccount(
     accessToken,
     targetUrn,

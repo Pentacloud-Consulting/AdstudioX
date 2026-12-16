@@ -1,4 +1,4 @@
-import { decryptToken } from "../crypto/tokens";
+import { decryptSecret } from "@/Backend/Security/crypto";
 import { isLinkedInMemberEnabled } from "./config";
 import { parseLinkedInCompanyVanityName } from "./mentions";
 import {
@@ -6,12 +6,14 @@ import {
   type LinkedInStore,
   type SaveOrganizationPageInput,
 } from "./store";
-import { communityUsageTracker } from "./usage";
+import { mongoCommunityUsageTracker } from "./usage";
 
 export const LINKEDIN_ORG_ACLS_URL =
   "https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&state=APPROVED";
 export const LINKEDIN_ORGANIZATIONS_URL =
   "https://api.linkedin.com/rest/organizations";
+export const LINKEDIN_ORGANIZATIONS_LOOKUP_URL =
+  "https://api.linkedin.com/rest/organizationsLookup";
 export const LINKEDIN_POSTS_URL = "https://api.linkedin.com/rest/posts";
 export const LINKEDIN_IMAGES_INIT_URL =
   "https://api.linkedin.com/rest/images?action=initializeUpload";
@@ -73,6 +75,10 @@ export interface NormalizedComment {
   text: string;
   authorUrn: string;
   likeCount: number | null;
+  /** Display-only label; set when names are resolved (see resolveCommentAuthors). */
+  authorName?: string;
+  authorType?: "organization" | "person" | "unknown";
+  isOwnPage?: boolean;
 }
 
 export type LinkedInReactionType =
@@ -205,16 +211,18 @@ export function toCommentSentimentInput(
   };
 }
 
-export type UsageTrackerLike = Pick<
-  typeof communityUsageTracker,
-  "canMakeNonEssentialCall" | "recordCall"
->;
+export type UsageTrackerLike = {
+  canMakeNonEssentialCall: (
+    workspaceId?: string
+  ) => boolean | Promise<boolean>;
+  recordCall: (workspaceId?: string) => unknown | Promise<unknown>;
+};
 
-function assertNonEssentialAllowed(
+async function assertNonEssentialAllowed(
   tracker: UsageTrackerLike,
-  clientId?: string
+  workspaceId?: string
 ) {
-  if (!tracker.canMakeNonEssentialCall(clientId)) {
+  if (!(await tracker.canMakeNonEssentialCall(workspaceId))) {
     throw new LinkedInCommunityError(
       429,
       "usage_limit_reached",
@@ -224,13 +232,13 @@ function assertNonEssentialAllowed(
 }
 
 function bindTracker(
-  tracker: UsageTrackerLike = communityUsageTracker,
-  clientId?: string
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker,
+  workspaceId?: string
 ): UsageTrackerLike {
-  if (!clientId) return tracker;
+  if (!workspaceId) return tracker;
   return {
-    canMakeNonEssentialCall: () => tracker.canMakeNonEssentialCall(clientId),
-    recordCall: () => tracker.recordCall(clientId),
+    canMakeNonEssentialCall: () => tracker.canMakeNonEssentialCall(workspaceId),
+    recordCall: () => tracker.recordCall(workspaceId),
   };
 }
 
@@ -259,9 +267,9 @@ async function safeCommunityFetch(
   url: string,
   init: RequestInit,
   opLabel: string,
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<Response> {
-  tracker.recordCall();
+  await tracker.recordCall();
   try {
     return await fetch(url, init);
   } catch (err) {
@@ -325,7 +333,7 @@ export function toOrganizationUrn(organizationId: string | number): string {
 export async function getAdministeredOrganizations(
   accessToken: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<SaveOrganizationPageInput[]> {
   const res = await safeCommunityFetch(
     LINKEDIN_ORG_ACLS_URL,
@@ -432,7 +440,7 @@ export async function uploadOrganizationImage(
   organizationUrn: string,
   image: { mimeType: string; bytes: Uint8Array },
   apiVersion: string,
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<string> {
   if (
     !ALLOWED_IMAGE_MIME_TYPES.includes(
@@ -568,7 +576,7 @@ export async function createOrganizationPost(
   organizationUrn: string,
   input: CreatePostInput,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ postUrn: string; status: "DRAFT" | "PUBLISHED" }> {
   const reshareParentUrn = input.reshareParentUrn?.trim() || "";
   const commentary = input.commentary.trim();
@@ -647,12 +655,18 @@ export async function createOrganizationPost(
       },
     };
   } else if (input.article?.source?.trim()) {
+    // LinkedIn requires both source and title for article posts and does not scrape the URL.
+    if (!input.article.title?.trim()) {
+      throw new LinkedInCommunityError(
+        400,
+        "invalid_request",
+        "Article title is required for link posts."
+      );
+    }
     body.content = {
       article: {
         source: input.article.source.trim(),
-        ...(input.article.title?.trim()
-          ? { title: input.article.title.trim() }
-          : {}),
+        title: input.article.title.trim(),
         ...(input.article.description?.trim()
           ? { description: input.article.description.trim() }
           : {}),
@@ -743,7 +757,7 @@ export async function updateOrganizationPost(
   postUrn: string,
   patch: { commentary?: string; lifecycleState?: "PUBLISHED" },
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const setFields: Record<string, unknown> = {};
   if (patch.commentary !== undefined) {
@@ -805,7 +819,7 @@ export async function deleteOrganizationPost(
   accessToken: string,
   postUrn: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const res = await safeCommunityFetch(
     `${LINKEDIN_POSTS_URL}/${encodeURIComponent(postUrn)}`,
@@ -839,7 +853,7 @@ export async function getPostSocialMetadata(
   accessToken: string,
   postUrn: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<SocialMetadataSummary> {
   const res = await safeCommunityFetch(
     `${LINKEDIN_SOCIAL_METADATA_URL}/${encodeURIComponent(postUrn)}`,
@@ -939,12 +953,12 @@ export async function listOrganizationPosts(
   organizationUrn: string,
   paging: { start?: number; count?: number; includeCounts?: boolean } = {},
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{
   posts: NormalizedOrganizationPost[];
   paging: { start: number; count: number; total: number | null };
 }> {
-  assertNonEssentialAllowed(tracker);
+  await assertNonEssentialAllowed(tracker);
 
   const start = Math.max(0, paging.start ?? 0);
   const count = Math.min(Math.max(1, paging.count ?? 10), 25);
@@ -1009,7 +1023,7 @@ export async function listOrganizationPosts(
     if (
       paging.includeCounts === true &&
       postUrn &&
-      tracker.canMakeNonEssentialCall()
+      await tracker.canMakeNonEssentialCall()
     ) {
       try {
         counts = await getPostSocialMetadata(
@@ -1058,7 +1072,7 @@ export async function getPostComments(
   postUrn: string,
   paging: { start?: number; count?: number } = {},
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{
   comments: NormalizedComment[];
   paging: { start: number; count: number; total: number | null };
@@ -1171,7 +1185,7 @@ export async function createPostComment(
   text: string,
   parentCommentUrn?: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ commentUrn: string }> {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -1239,7 +1253,7 @@ export async function deletePostComment(
   postUrn: string,
   commentId: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const url = `${LINKEDIN_SOCIAL_ACTIONS_URL}/${encodeURIComponent(
     postUrn
@@ -1273,16 +1287,19 @@ export async function deletePostComment(
 }
 
 /**
- * Edits an existing comment's message text via POST /rest/socialActions/{postUrn}/comments/{commentId}
- * with X-RestLi-Method: PARTIAL_UPDATE.
+ * Edits an existing comment's message text via
+ * POST /rest/socialActions/{postUrn}/comments/{commentId}?actor={organizationUrn}
+ * with X-RestLi-Method: PARTIAL_UPDATE. LinkedIn requires `actor` when the
+ * comment was made as an organization (Comments API docs).
  */
 export async function updatePostComment(
   accessToken: string,
+  organizationUrn: string,
   postUrn: string,
   commentId: string,
   text: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const trimmed = text.trim();
   if (!trimmed) {
@@ -1295,7 +1312,9 @@ export async function updatePostComment(
 
   const url = `${LINKEDIN_SOCIAL_ACTIONS_URL}/${encodeURIComponent(
     postUrn
-  )}/comments/${encodeURIComponent(commentId)}`;
+  )}/comments/${encodeURIComponent(commentId)}?actor=${encodeURIComponent(
+    organizationUrn
+  )}`;
 
   const res = await safeCommunityFetch(
     url,
@@ -1340,7 +1359,7 @@ export async function deleteReactionOnTarget(
   organizationUrn: string,
   targetUrn: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const url = `${LINKEDIN_REACTIONS_URL}/(actor:${encodeURIComponent(
     organizationUrn
@@ -1376,7 +1395,7 @@ export async function setPostCommentsState(
   postUrn: string,
   commentsState: "OPEN" | "CLOSED",
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const res = await safeCommunityFetch(
     `${LINKEDIN_SOCIAL_METADATA_URL}/${encodeURIComponent(postUrn)}`,
@@ -1428,9 +1447,9 @@ export async function getPostShareAnalytics(
   organizationUrn: string,
   postUrn: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<PostShareAnalytics> {
-  assertNonEssentialAllowed(tracker);
+  await assertNonEssentialAllowed(tracker);
 
   const paramName = postUrn.includes(":ugcPost:") ? "ugcPosts[0]" : "shares[0]";
   const url = `${LINKEDIN_SHARE_STATS_URL}?q=organizationalEntity&organizationalEntity=${encodeURIComponent(
@@ -1490,7 +1509,7 @@ export async function createReactionOnTarget(
   targetUrn: string,
   reactionType: string = "LIKE",
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ ok: true }> {
   const url = `${LINKEDIN_REACTIONS_URL}?actor=${encodeURIComponent(
     organizationUrn
@@ -1536,9 +1555,9 @@ export async function getOrganizationAnalytics(
   days: 7 | 30 | 90,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
   now: Date = new Date(),
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<OrganizationAnalyticsReport> {
-  assertNonEssentialAllowed(tracker);
+  await assertNonEssentialAllowed(tracker);
 
   const endMs = now.getTime();
   const startMs = endMs - (days - 1) * 24 * 60 * 60 * 1000;
@@ -1683,7 +1702,7 @@ async function requireCommunityPage(
   organizationId: string | number,
   requiredScope: string
 ) {
-  const connection = await store.getConnectionByClient(clientId, "community");
+  const connection = await store.getConnectionByWorkspace(clientId, "community");
   if (!connection || connection.status !== "connected") {
     throw new LinkedInCommunityError(
       400,
@@ -1701,7 +1720,7 @@ async function requireCommunityPage(
   }
 
   const targetUrn = toOrganizationUrn(organizationId);
-  const ownedPages = await store.getOrganizationPagesByClient(clientId);
+  const ownedPages = await store.getOrganizationPagesByWorkspace(clientId);
   const ownsPage = ownedPages.some(
     (p) =>
       p.urn === targetUrn || `urn:li:organization:${p.organizationId}` === targetUrn
@@ -1744,7 +1763,7 @@ export async function createOrganizationPostForClient(params: {
     "w_organization_social"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return createOrganizationPost(
     accessToken,
     targetUrn,
@@ -1767,7 +1786,7 @@ export async function getImageDownloadUrl(
   accessToken: string,
   imageUrn: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<{ downloadUrl: string | null; expiresAt: number | null }> {
   const res = await safeCommunityFetch(
     `${LINKEDIN_IMAGES_URL}/${encodeURIComponent(imageUrn)}`,
@@ -1813,7 +1832,7 @@ export async function getImageDownloadUrlForClient(params: {
   const apiVersion =
     params.apiVersion ?? process.env.LINKEDIN_API_VERSION?.trim() ?? "";
   const boundTracker = bindTracker(params.tracker, params.clientId);
-  assertNonEssentialAllowed(boundTracker);
+  await assertNonEssentialAllowed(boundTracker);
 
   const { connection } = await requireCommunityPage(
     store,
@@ -1822,7 +1841,7 @@ export async function getImageDownloadUrlForClient(params: {
     "r_organization_social"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return getImageDownloadUrl(
     accessToken,
     params.imageUrn,
@@ -1843,7 +1862,7 @@ export async function getPostSocialMetadataForClient(params: {
   const apiVersion =
     params.apiVersion ?? process.env.LINKEDIN_API_VERSION?.trim() ?? "";
   const boundTracker = bindTracker(params.tracker, params.clientId);
-  assertNonEssentialAllowed(boundTracker);
+  await assertNonEssentialAllowed(boundTracker);
 
   const { connection } = await requireCommunityPage(
     store,
@@ -1852,7 +1871,7 @@ export async function getPostSocialMetadataForClient(params: {
     "r_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return getPostSocialMetadata(
     accessToken,
     params.postUrn,
@@ -1882,7 +1901,7 @@ export async function updateOrganizationPostForClient(params: {
     "w_organization_social"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return updateOrganizationPost(
     accessToken,
     params.postUrn,
@@ -1911,7 +1930,7 @@ export async function deleteOrganizationPostForClient(params: {
     "w_organization_social"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return deleteOrganizationPost(
     accessToken,
     params.postUrn,
@@ -1941,7 +1960,7 @@ export async function listOrganizationPostsForClient(params: {
     "r_organization_social"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return listOrganizationPosts(
     accessToken,
     targetUrn,
@@ -1961,6 +1980,8 @@ export async function getPostCommentsForClient(params: {
   postUrn: string;
   start?: number;
   count?: number;
+  /** Look up display names for commenters (one extra call per page of comments). */
+  resolveAuthorNames?: boolean;
   store?: LinkedInStore;
   apiVersion?: string;
   tracker?: UsageTrackerLike;
@@ -1969,21 +1990,114 @@ export async function getPostCommentsForClient(params: {
   const apiVersion =
     params.apiVersion ?? process.env.LINKEDIN_API_VERSION?.trim() ?? "";
 
-  const { connection } = await requireCommunityPage(
+  const { connection, targetUrn } = await requireCommunityPage(
     store,
     params.clientId,
     params.organizationId,
     "r_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
-  return getPostComments(
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
+  const tracker = bindTracker(params.tracker, params.clientId);
+  const result = await getPostComments(
     accessToken,
     params.postUrn,
     { start: params.start, count: params.count },
     apiVersion,
-    bindTracker(params.tracker, params.clientId)
+    tracker
   );
+
+  if (!params.resolveAuthorNames) return result;
+
+  const pages = await store
+    .getOrganizationPagesByWorkspace(params.clientId)
+    .catch(() => []);
+  return {
+    ...result,
+    comments: await resolveCommentAuthors(
+      accessToken,
+      result.comments,
+      targetUrn,
+      pages,
+      apiVersion,
+      tracker
+    ),
+  };
+}
+
+/**
+ * Adds a display label to each comment author, for display only (never stored):
+ * - the Page's own comments: its name, flagged isOwnPage;
+ * - other Company Pages: name from /rest/organizationsLookup (one batched call);
+ * - people: "LinkedIn member". LinkedIn does not give Community Management apps
+ *   access to members' names (the Profile API is restricted to approved partners).
+ */
+export async function resolveCommentAuthors(
+  accessToken: string,
+  comments: NormalizedComment[],
+  ownOrganizationUrn: string,
+  knownPages: Array<{ organizationId: string; urn?: string; name: string }>,
+  apiVersion: string,
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
+): Promise<NormalizedComment[]> {
+  const ORG_PREFIX = "urn:li:organization:";
+  const names = new Map<string, string>();
+  for (const page of knownPages) {
+    names.set(page.organizationId, page.name);
+  }
+
+  const unknownOrgIds = Array.from(
+    new Set(
+      comments
+        .map((c) => c.authorUrn)
+        .filter((urn) => urn.startsWith(ORG_PREFIX))
+        .map((urn) => urn.slice(ORG_PREFIX.length))
+        .filter((id) => /^\d+$/.test(id) && !names.has(id))
+    )
+  );
+
+  if (unknownOrgIds.length > 0 && (await tracker.canMakeNonEssentialCall())) {
+    try {
+      const res = await safeCommunityFetch(
+        `${LINKEDIN_ORGANIZATIONS_LOOKUP_URL}?ids=List(${unknownOrgIds.join(",")})`,
+        { method: "GET", headers: buildRestHeaders(accessToken, apiVersion) },
+        "org_names_lookup",
+        tracker
+      );
+      if (res.ok) {
+        const data = (await res.json().catch(() => ({}))) as {
+          results?: Record<string, { localizedName?: string; vanityName?: string }>;
+        };
+        for (const [id, org] of Object.entries(data.results ?? {})) {
+          const name = org?.localizedName?.trim() || org?.vanityName?.trim();
+          if (name) names.set(id, name);
+        }
+      }
+    } catch {
+      // Names are cosmetic: fall back to a generic label.
+    }
+  }
+
+  return comments.map((c) => {
+    if (c.authorUrn.startsWith(ORG_PREFIX)) {
+      const id = c.authorUrn.slice(ORG_PREFIX.length);
+      return {
+        ...c,
+        authorName: names.get(id) ?? "Company Page",
+        authorType: "organization" as const,
+        isOwnPage: c.authorUrn === ownOrganizationUrn,
+      };
+    }
+    if (c.authorUrn.startsWith("urn:li:person:")) {
+      return {
+        ...c,
+        authorName: "LinkedIn member",
+        authorType: "person" as const,
+        isOwnPage: false,
+      };
+    }
+    return { ...c, authorName: "LinkedIn user", authorType: "unknown" as const, isOwnPage: false };
+  });
 }
 
 export async function createPostCommentForClient(params: {
@@ -2007,7 +2121,7 @@ export async function createPostCommentForClient(params: {
     "w_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return createPostComment(
     accessToken,
     targetUrn,
@@ -2039,7 +2153,7 @@ export async function deletePostCommentForClient(params: {
     "w_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return deletePostComment(
     accessToken,
     targetUrn,
@@ -2070,7 +2184,7 @@ export async function createReactionForClient(params: {
     "w_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return createReactionOnTarget(
     accessToken,
     targetUrn,
@@ -2109,7 +2223,7 @@ export async function getOrganizationAnalyticsForClient(params: {
     "rw_organization_admin"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return getOrganizationAnalytics(
     accessToken,
     targetUrn,
@@ -2126,7 +2240,7 @@ export async function getOrganizationAnalyticsForClient(params: {
  */
 export async function getMemberPersonUrn(
   accessToken: string,
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<string> {
   const res = await safeCommunityFetch(
     LINKEDIN_USERINFO_URL,
@@ -2179,7 +2293,7 @@ async function requireMemberConnection(
     );
   }
 
-  const connection = await store.getConnectionByClient(clientId, "member");
+  const connection = await store.getConnectionByWorkspace(clientId, "member");
   if (!connection || connection.status !== "connected") {
     throw new LinkedInCommunityError(
       400,
@@ -2242,7 +2356,7 @@ export async function createMemberPostForClient(params: {
     params.authorUrn
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return createOrganizationPost(
     accessToken,
     personUrn,
@@ -2282,7 +2396,7 @@ export async function updateMemberPostForClient(params: {
     params.authorUrn
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return updateOrganizationPost(
     accessToken,
     params.postUrn,
@@ -2311,7 +2425,7 @@ export async function deleteMemberPostForClient(params: {
     params.authorUrn
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return deleteOrganizationPost(
     accessToken,
     params.postUrn,
@@ -2335,7 +2449,7 @@ export async function lookupOrganizationByVanityName(
   accessToken: string,
   query: string,
   apiVersion: string = process.env.LINKEDIN_API_VERSION?.trim() || "",
-  tracker: UsageTrackerLike = communityUsageTracker
+  tracker: UsageTrackerLike = mongoCommunityUsageTracker
 ): Promise<LookedUpOrganization | null> {
   const vanityName = parseLinkedInCompanyVanityName(query);
   if (!vanityName) {
@@ -2401,9 +2515,9 @@ export async function lookupOrganizationByVanityNameForClient(params: {
   const apiVersion =
     params.apiVersion ?? process.env.LINKEDIN_API_VERSION?.trim() ?? "";
   const boundTracker = bindTracker(params.tracker, params.clientId);
-  assertNonEssentialAllowed(boundTracker);
+  await assertNonEssentialAllowed(boundTracker);
 
-  const connection = await store.getConnectionByClient(
+  const connection = await store.getConnectionByWorkspace(
     params.clientId,
     "community"
   );
@@ -2422,7 +2536,7 @@ export async function lookupOrganizationByVanityNameForClient(params: {
     );
   }
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return lookupOrganizationByVanityName(
     accessToken,
     params.query,
@@ -2450,7 +2564,7 @@ export async function deleteReactionForClient(params: {
     "w_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return deleteReactionOnTarget(
     accessToken,
     orgUrn,
@@ -2474,16 +2588,17 @@ export async function updatePostCommentForClient(params: {
   const apiVersion =
     params.apiVersion ?? process.env.LINKEDIN_API_VERSION?.trim() ?? "";
 
-  const { connection } = await requireCommunityPage(
+  const { connection, targetUrn } = await requireCommunityPage(
     store,
     params.clientId,
     params.organizationId,
     "w_organization_social_feed"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return updatePostComment(
     accessToken,
+    targetUrn,
     params.postUrn,
     params.commentId,
     params.text,
@@ -2512,7 +2627,7 @@ export async function setPostCommentsStateForClient(params: {
     "w_organization_social"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return setPostCommentsState(
     accessToken,
     params.postUrn,
@@ -2541,7 +2656,7 @@ export async function getPostShareAnalyticsForClient(params: {
     "rw_organization_admin"
   );
 
-  const accessToken = decryptToken(connection.encryptedAccessToken);
+  const accessToken = decryptSecret(connection.encryptedAccessToken);
   return getPostShareAnalytics(
     accessToken,
     targetUrn,

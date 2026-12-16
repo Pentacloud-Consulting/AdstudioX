@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "vitest";
 
-import { encryptToken } from "../../src/Backend/lib/crypto/tokens";
+import { encryptSecret } from "../../src/Backend/Security/crypto";
 import {
   getAdAccountAnalytics,
   getAdAccountAnalyticsForClient,
@@ -214,9 +214,9 @@ test(
       try {
         // 1. Missing r_ads_reporting scope
         const conn = await store.upsertConnection({
-          clientId: "client-1",
+          workspaceId: "client-1",
           appKey: "ads",
-          encryptedAccessToken: encryptToken(secretToken),
+          encryptedAccessToken: encryptSecret(secretToken),
           encryptedRefreshToken: null,
           accessTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
           refreshTokenExpiresAt: null,
@@ -226,7 +226,7 @@ test(
         await assert.rejects(
           () =>
             getAdAccountAnalyticsForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               days: 7,
               store,
@@ -237,9 +237,9 @@ test(
 
         // 2. Grant r_ads_reporting, but account not discovered -> ad_account_not_found
         await store.upsertConnection({
-          clientId: "client-1",
+          workspaceId: "client-1",
           appKey: "ads",
-          encryptedAccessToken: encryptToken(secretToken),
+          encryptedAccessToken: encryptSecret(secretToken),
           encryptedRefreshToken: null,
           accessTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString(),
           refreshTokenExpiresAt: null,
@@ -249,7 +249,7 @@ test(
         await assert.rejects(
           () =>
             getAdAccountAnalyticsForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               days: 7,
               store,
@@ -277,7 +277,7 @@ test(
           })) as typeof fetch;
 
         const okReport = await getAdAccountAnalyticsForClient({
-          clientId: "client-1",
+          workspaceId: "client-1",
           adAccountId: "561751222",
           days: 7,
           store,
@@ -294,7 +294,7 @@ test(
         await assert.rejects(
           () =>
             getAdAccountAnalyticsForClient({
-              clientId: "client-1",
+              workspaceId: "client-1",
               adAccountId: "561751222",
               days: 30,
               store,

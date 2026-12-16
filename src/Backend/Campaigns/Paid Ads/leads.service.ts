@@ -1,12 +1,15 @@
 import crypto from "crypto";
-import { ObjectId } from "mongodb";
+import { Db, ObjectId } from "mongodb";
 import {
   getCampaignById,
   listCampaigns,
   updateCampaign,
 } from "@/Backend/Campaigns/All Campaigns";
-import { getCollections } from "@/Backend/DB/models";
-import { getDb, isMongoConfigured } from "@/Backend/DB/mongodb";
+import {
+  findActiveClientByosDbByCollectionMatch,
+  getClientByosDbContext,
+} from "@/Backend/DB/clientByosDb";
+import { getCollections, type MediaAssetDoc } from "@/Backend/DB/models";
 import { sanitizeMediaAsset } from "@/Backend/Media/storage";
 import { metaGraphFetch } from "@/Backend/Meta/graphClient";
 import { decryptSecret } from "@/Backend/Security/crypto";
@@ -37,13 +40,15 @@ export const DEFAULT_LEAD_FORM_FIELDS: LeadFormField[] = [
 ];
 
 async function buildSignedAssetPreview(
-  assetId?: string
+  assetId?: string,
+  byosDb?: Db | null
 ): Promise<{ url?: string; kind?: "image" | "video" | "gif" }> {
-  if (!assetId || !ObjectId.isValid(assetId) || !isMongoConfigured()) {
+  if (!assetId || !ObjectId.isValid(assetId) || !byosDb) {
     return {};
   }
-  const { mediaAssets } = await getCollections();
-  const doc = await mediaAssets.findOne({ _id: new ObjectId(assetId) });
+  const doc = await byosDb
+    .collection<MediaAssetDoc>("media_assets")
+    .findOne({ _id: new ObjectId(assetId) });
   if (!doc) return {};
 
   const { previewUrl } = sanitizeMediaAsset(doc);
@@ -60,12 +65,14 @@ export async function listLeadForms(
   workspaceId: string,
   campaignId?: string
 ): Promise<LeadFormRecord[]> {
-  if (!isMongoConfigured()) return [];
-  const db = await getDb();
-  const filter: Record<string, unknown> = { workspaceId };
+  const byos = await getClientByosDbContext({ workspaceId });
+  if (!byos) return [];
+  const filter: Record<string, unknown> = {
+    workspaceId: { $in: byos.acceptedWorkspaceIds },
+  };
   if (campaignId) filter.campaignId = campaignId;
 
-  return db
+  return byos.db
     .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
     .find(filter, { projection: { _id: 0 } })
     .sort({ createdAt: -1 })
@@ -93,10 +100,11 @@ export async function createLeadForm(input: {
   thankYouMessage?: string;
   metaFormId?: string;
 }): Promise<LeadFormRecord> {
-  if (!isMongoConfigured()) {
+  const byos = await getClientByosDbContext({ workspaceId: input.workspaceId });
+  if (!byos) {
     throw new CampaignAnalysisServiceError(
       "no_connection",
-      "Connect a database / BYOS MongoDB before creating Lead Forms.",
+      "Connect your MongoDB database under Storage → MongoDB before creating Lead Forms.",
       400
     );
   }
@@ -116,7 +124,7 @@ export async function createLeadForm(input: {
     channel = camp.channel;
   }
 
-  const assetPreview = await buildSignedAssetPreview(input.mediaAssetId);
+  const assetPreview = await buildSignedAssetPreview(input.mediaAssetId, byos.db);
   const now = new Date().toISOString();
   const record: LeadFormRecord = {
     id: crypto.randomUUID(),
@@ -156,8 +164,9 @@ export async function createLeadForm(input: {
     updatedAt: now,
   };
 
-  const db = await getDb();
-  await db.collection<StoredLeadFormDoc>(FORMS_COLLECTION).insertOne({ ...record });
+  await byos.db
+    .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
+    .insertOne({ ...record });
 
   if (input.campaignId) {
     await updateCampaign({
@@ -185,19 +194,26 @@ export async function deleteLeadForm(
   workspaceId: string,
   formId: string
 ): Promise<boolean> {
-  if (!isMongoConfigured()) return false;
-  const db = await getDb();
-  const res = await db
+  const byos = await getClientByosDbContext({ workspaceId });
+  if (!byos) return false;
+  const res = await byos.db
     .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
-    .deleteOne({ workspaceId, id: formId });
+    .deleteOne({
+      workspaceId: { $in: byos.acceptedWorkspaceIds },
+      id: formId,
+    });
   return res.deletedCount > 0;
 }
 
 export async function getPublicLeadFormById(
   formId: string
 ): Promise<PublicLeadFormDto | null> {
-  if (!isMongoConfigured() || !formId.trim()) return null;
-  const db = await getDb();
+  if (!formId.trim()) return null;
+  const db = await findActiveClientByosDbByCollectionMatch(FORMS_COLLECTION, {
+    id: formId.trim(),
+  });
+  if (!db) return null;
+
   const doc = await db
     .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
     .findOne({ id: formId.trim() }, { projection: { _id: 0 } });
@@ -205,7 +221,7 @@ export async function getPublicLeadFormById(
   if (!doc) return null;
 
   const refreshedPreview = doc.mediaAssetId
-    ? await buildSignedAssetPreview(doc.mediaAssetId)
+    ? await buildSignedAssetPreview(doc.mediaAssetId, db)
     : {};
 
   return {
@@ -237,15 +253,20 @@ export async function submitPublicLead(input: {
   phone?: string;
   answers?: Record<string, string>;
 }): Promise<{ id: string; thankYouMessage: string }> {
-  if (!isMongoConfigured()) {
+  const db = input.formId.trim()
+    ? await findActiveClientByosDbByCollectionMatch(FORMS_COLLECTION, {
+        id: input.formId.trim(),
+      })
+    : null;
+
+  if (!db) {
     throw new CampaignAnalysisServiceError(
-      "no_connection",
-      "Form storage is temporarily unavailable.",
-      503
+      "not_found",
+      "This lead form no longer exists or its workspace storage is disconnected.",
+      404
     );
   }
 
-  const db = await getDb();
   const form = await db
     .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
     .findOne({ id: input.formId.trim() }, { projection: { _id: 0 } });
@@ -315,7 +336,8 @@ export async function listPaidLeadsOverview(
   workspaceId: string,
   filters?: { campaignId?: string; status?: PaidLeadStatus | "all" }
 ): Promise<PaidLeadsOverview> {
-  if (!isMongoConfigured()) {
+  const byos = await getClientByosDbContext({ workspaceId });
+  if (!byos) {
     return {
       totals: {
         totalLeads: 0,
@@ -329,15 +351,16 @@ export async function listPaidLeadsOverview(
     };
   }
 
-  const db = await getDb();
-  const leadFilter: Record<string, unknown> = { workspaceId };
+  const leadFilter: Record<string, unknown> = {
+    workspaceId: { $in: byos.acceptedWorkspaceIds },
+  };
   if (filters?.campaignId) leadFilter.campaignId = filters.campaignId;
   if (filters?.status && filters.status !== "all") {
     leadFilter.status = filters.status;
   }
 
   const [leads, forms, allCampaigns] = await Promise.all([
-    db
+    byos.db
       .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
       .find(leadFilter, { projection: { _id: 0 } })
       .sort({ createdAt: -1 })
@@ -375,12 +398,12 @@ export async function updatePaidLeadStatus(
   leadId: string,
   status: PaidLeadStatus
 ): Promise<PaidLeadRecord | null> {
-  if (!isMongoConfigured()) return null;
-  const db = await getDb();
-  const updated = await db
+  const byos = await getClientByosDbContext({ workspaceId });
+  if (!byos) return null;
+  const updated = await byos.db
     .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
     .findOneAndUpdate(
-      { workspaceId, id: leadId },
+      { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: leadId },
       { $set: { status, updatedAt: new Date().toISOString() } },
       { returnDocument: "after", projection: { _id: 0 } }
     );
@@ -392,10 +415,11 @@ export async function syncMetaInstantLeads(params: {
   pageId: string;
   campaignId?: string;
 }): Promise<{ syncedCount: number; formsChecked: number }> {
-  if (!isMongoConfigured() || !ObjectId.isValid(params.workspaceId)) {
+  const byos = await getClientByosDbContext({ workspaceId: params.workspaceId });
+  if (!byos || !ObjectId.isValid(params.workspaceId)) {
     throw new CampaignAnalysisServiceError(
       "no_connection",
-      "Connect MongoDB first before syncing Meta leads.",
+      "Connect your MongoDB database under Storage → MongoDB first before syncing Meta leads.",
       400
     );
   }
@@ -437,7 +461,7 @@ export async function syncMetaInstantLeads(params: {
   });
 
   const metaForms = formsRes.data ?? [];
-  const db = await getDb();
+  const db = byos.db;
   let syncedCount = 0;
 
   for (const mf of metaForms) {
@@ -460,7 +484,7 @@ export async function syncMetaInstantLeads(params: {
       const exists = await db
         .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
         .findOne({
-          workspaceId: params.workspaceId,
+          workspaceId: { $in: byos.acceptedWorkspaceIds },
           externalLeadId: rawLead.id,
         });
       if (exists) continue;
@@ -516,15 +540,18 @@ export async function getLocalCampaignLeadsSummary(
   dailyByDate: Map<string, number>;
   forms: LeadFormRecord[];
 }> {
-  if (!isMongoConfigured()) {
+  const byos = await getClientByosDbContext({ workspaceId });
+  if (!byos) {
     return { totalLeads: 0, dailyByDate: new Map(), forms: [] };
   }
 
-  const db = await getDb();
   const [leads, forms] = await Promise.all([
-    db
+    byos.db
       .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
-      .find({ workspaceId, campaignId }, { projection: { createdAt: 1 } })
+      .find(
+        { workspaceId: { $in: byos.acceptedWorkspaceIds }, campaignId },
+        { projection: { createdAt: 1 } }
+      )
       .toArray(),
     listLeadForms(workspaceId, campaignId),
   ]);

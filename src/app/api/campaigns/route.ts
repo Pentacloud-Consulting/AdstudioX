@@ -10,6 +10,7 @@ import {
   type CampaignChannel,
   type CampaignStatus,
 } from "@/Backend/Campaigns/All Campaigns";
+import { getClientByosDbContext } from "@/Backend/DB/clientByosDb";
 import { handleApiError } from "@/Backend/Meta/httpError";
 import { getAuthenticatedStorageOrg } from "@/Backend/Storage/shared/auth.middleware";
 
@@ -82,12 +83,22 @@ export async function GET(request: Request) {
       | CampaignStatus
       | "all";
 
+    const byos = await getClientByosDbContext({
+      storageOrgId: storageOrg?.orgId,
+      workspaceId: ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
+    });
+
     const [campaigns, connectedTargets] = await Promise.all([
-      listCampaigns({
-        workspaceId: ctx.workspaceId,
-        channel,
-        status,
-      }),
+      byos
+        ? listCampaigns({
+            workspaceId: ctx.workspaceId,
+            channel,
+            status,
+            storageOrgId: storageOrg?.orgId,
+            workspaceSlug: ctx.workspaceSlug,
+          })
+        : Promise.resolve([]),
       getConnectedSocialTargets(
         ctx.workspaceId,
         storageOrg?.email ?? ctx.email
@@ -96,6 +107,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       ok: true,
+      storageConnected: Boolean(byos),
       campaigns,
       connectedTargets,
     });
@@ -126,6 +138,7 @@ export async function POST(request: Request) {
     const campaign = await createCampaign({
       workspaceId: ctx.workspaceId,
       storageOrgId: storageOrg?.orgId ?? ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
       ...parsed.data,
     });
 
@@ -137,7 +150,10 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const ctx = await requireWorkspaceSession();
+    const [ctx, storageOrg] = await Promise.all([
+      requireWorkspaceSession(),
+      getAuthenticatedStorageOrg(),
+    ]);
     const body = await request.json().catch(() => ({}));
     const parsed = patchSchema.safeParse(body);
     if (!parsed.success) {
@@ -154,6 +170,8 @@ export async function PATCH(request: Request) {
     const campaign = await updateCampaign({
       workspaceId: ctx.workspaceId,
       campaignId: id,
+      storageOrgId: storageOrg?.orgId,
+      workspaceSlug: ctx.workspaceSlug,
       ...rest,
     });
 
@@ -172,7 +190,10 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const ctx = await requireWorkspaceSession();
+    const [ctx, storageOrg] = await Promise.all([
+      requireWorkspaceSession(),
+      getAuthenticatedStorageOrg(),
+    ]);
     const url = new URL(request.url);
     const id = url.searchParams.get("id")?.trim();
     if (!id) {
@@ -185,6 +206,8 @@ export async function DELETE(request: Request) {
     const deleted = await deleteCampaign({
       workspaceId: ctx.workspaceId,
       campaignId: id,
+      storageOrgId: storageOrg?.orgId,
+      workspaceSlug: ctx.workspaceSlug,
     });
     return NextResponse.json({ ok: true, deleted });
   } catch (err) {

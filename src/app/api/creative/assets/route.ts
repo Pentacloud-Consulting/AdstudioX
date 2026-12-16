@@ -7,19 +7,39 @@ import {
   uploadCreativeAsset,
   type CreativeAssetKind,
 } from "@/Backend/Creative Studio";
+import { getClientByosDbContext } from "@/Backend/DB/clientByosDb";
 import { handleApiError } from "@/Backend/Meta/httpError";
 import { getAuthenticatedStorageOrg } from "@/Backend/Storage/shared/auth.middleware";
 
 export async function GET(request: Request) {
   try {
-    const ctx = await requireWorkspaceSession();
+    const [ctx, storageOrg] = await Promise.all([
+      requireWorkspaceSession(),
+      getAuthenticatedStorageOrg(),
+    ]);
     const url = new URL(request.url);
     const kind = (url.searchParams.get("kind") || "all") as
       | CreativeAssetKind
       | "all";
 
-    const assets = await listCreativeAssets(ctx.workspaceId, kind);
-    return NextResponse.json({ ok: true, assets });
+    const byos = await getClientByosDbContext({
+      storageOrgId: storageOrg?.orgId,
+      workspaceId: ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
+    });
+
+    const assets = byos
+      ? await listCreativeAssets(ctx.workspaceId, kind, {
+          storageOrgId: storageOrg?.orgId,
+          workspaceSlug: ctx.workspaceSlug,
+        })
+      : [];
+
+    return NextResponse.json({
+      ok: true,
+      storageConnected: Boolean(byos),
+      assets,
+    });
   } catch (err) {
     return handleApiError(err, "creative.assets.list");
   }
@@ -49,6 +69,7 @@ export async function POST(request: Request) {
       workspaceId: ctx.workspaceId,
       userId: ctx.userId,
       storageOrgId: storageOrg?.orgId ?? ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
       file,
       width: Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : undefined,
       height: Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : undefined,
@@ -87,6 +108,7 @@ export async function PATCH(request: Request) {
     const count = await promoteAssetsToLibrary({
       workspaceId: ctx.workspaceId,
       storageOrgId: storageOrg?.orgId ?? ctx.workspaceId,
+      workspaceSlug: ctx.workspaceSlug,
       assetIds,
     });
 
@@ -98,7 +120,10 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const ctx = await requireWorkspaceSession();
+    const [ctx, storageOrg] = await Promise.all([
+      requireWorkspaceSession(),
+      getAuthenticatedStorageOrg(),
+    ]);
     const url = new URL(request.url);
     const id = url.searchParams.get("id")?.trim();
     if (!id) {
@@ -111,10 +136,11 @@ export async function DELETE(request: Request) {
     const deleted = await deleteCreativeAsset({
       workspaceId: ctx.workspaceId,
       assetId: id,
+      storageOrgId: storageOrg?.orgId,
+      workspaceSlug: ctx.workspaceSlug,
     });
     return NextResponse.json({ ok: true, deleted });
   } catch (err) {
     return handleApiError(err, "creative.assets.delete");
   }
 }
-

@@ -80,18 +80,8 @@ export async function analyzePaidCampaign(params: {
   const { workspaceId, campaign, fromDate, toDate } = params;
 
   if (campaign.channel === "linkedin") {
-    const clientId = params.clientEmail?.trim();
-    if (!clientId) {
-      return buildPaidDto(campaign, fromDate, toDate, undefined, {
-        organic: false,
-        paid: false,
-        reason:
-          "Connect your LinkedIn Ads account under Social Integrations to view Paid Ad spend, clicks, and leads.",
-      });
-    }
-
     const paidMetrics = await fetchLinkedInPaidCampaignAnalytics({
-      clientId,
+      workspaceId,
       adAccountId: campaign.adAccountId || campaign.targetAccountId,
       campaignName: campaign.name,
       plannedBudget: campaign.budget,

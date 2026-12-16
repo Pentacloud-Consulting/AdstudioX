@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
-import { getAuthenticatedClientId } from "@/Backend/lib/linkedin/auth";
+import { recordLinkedInAuditEvent } from "@/Backend/lib/linkedin/audit";
 import type { LinkedInAppKey } from "@/Backend/lib/linkedin/config";
+import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
+import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
 import { linkedInStore } from "@/Backend/lib/linkedin/store";
 
 async function resolveAppKey(request: Request): Promise<LinkedInAppKey> {
@@ -32,21 +35,34 @@ async function resolveAppKey(request: Request): Promise<LinkedInAppKey> {
 }
 
 async function handleDisconnect(request: Request) {
-  const clientId = await getAuthenticatedClientId();
-  if (!clientId) {
-    return NextResponse.json(
-      { ok: false, error: "Authentication required." },
-      { status: 401 }
-    );
-  }
+  try {
+    const { ctx, workspaceId } = await requireLinkedInContext();
+    assertCan(ctx, "disconnect");
 
-  const appKey = await resolveAppKey(request);
-  const result = await linkedInStore.deleteClientLinkedInData(clientId, appKey);
-  return NextResponse.json({
-    ok: true,
-    appKey,
-    ...result,
-  });
+    const appKey = await resolveAppKey(request);
+    const result = await linkedInStore.deleteWorkspaceLinkedInData(
+      workspaceId,
+      appKey
+    );
+    await recordLinkedInAuditEvent({
+      workspaceId,
+      userId: ctx.userId,
+      action: "disconnect",
+      target: appKey,
+      metadata: {
+        deletedConnections: result.deletedConnections,
+        deletedAccounts: result.deletedAccounts,
+      },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      appKey,
+      ...result,
+    });
+  } catch (error) {
+    return linkedInRouteError(error);
+  }
 }
 
 export async function POST(request: Request) {

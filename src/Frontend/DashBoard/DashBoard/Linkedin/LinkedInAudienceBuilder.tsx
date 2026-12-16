@@ -13,7 +13,6 @@ export interface BuilderAdAccount {
 
 interface Props {
   account: BuilderAdAccount;
-  guardedCompanyAccountName: string;
   onClose: () => void;
 }
 
@@ -119,14 +118,9 @@ function sleepMs(ms: number) {
 
 export default function LinkedInAudienceBuilder({
   account,
-  guardedCompanyAccountName,
   onClose,
 }: Props) {
-  const isGuardedCompany =
-    account.name.trim().toLowerCase() ===
-    guardedCompanyAccountName.trim().toLowerCase();
-
-  const [companyConfirmed, setCompanyConfirmed] = useState(!isGuardedCompany);
+  const [companyConfirmed, setCompanyConfirmed] = useState(false);
   const [step, setStep] = useState<WizardStep>(1);
   const [audienceType, setAudienceType] = useState<BuilderType>("contact_list");
   const [audienceName, setAudienceName] = useState("AdStudioX Audience");
@@ -552,7 +546,7 @@ export default function LinkedInAudienceBuilder({
     return (
       <div className="rounded-2xl bg-[#FFFBF7] border border-orange-300 p-5 space-y-3">
         <p className="text-xs font-semibold text-[#141210]">
-          This is the company ad account. Are you sure you want to create a test audience here?
+          Are you sure you want to create a Matched Audience in {account.name}?
         </p>
         <div className="flex items-center gap-2">
           <button
