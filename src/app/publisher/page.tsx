@@ -1,6 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
-import PublisherWorkspace from "@/Frontend/Publisher/PublisherWorkspace";
+import PublisherWorkspace from "@/Frontend/DashBoard/Publisher/PublisherWorkspace";
 
 export const metadata: Metadata = {
   title: "Unified Publisher | adstudioX • Pentalcloud Consulting",
@@ -11,4 +11,3 @@ export const metadata: Metadata = {
 export default function PublisherPage() {
   return <PublisherWorkspace />;
 }
-
