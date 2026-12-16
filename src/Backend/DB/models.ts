@@ -63,8 +63,10 @@ export interface MetaConnectionDoc {
   metaUserName: string;
   metaPictureUrl?: string;
   encryptedUserToken: string;
+  encryptedAdsToken?: string | null;
   tokenExpiresAt?: Date | null;
   grantedScopes: string[];
+  adsGrantedScopes?: string[];
   status: ConnectionStatus;
   lastError?: string | null;
   lastVerifiedAt?: Date | null;

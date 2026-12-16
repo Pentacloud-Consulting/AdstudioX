@@ -65,6 +65,13 @@ export const INSTAGRAM_DIRECT_LOGIN_SCOPES = [
   "instagram_business_content_publish",
 ];
 
+export const META_ADS_OAUTH_SCOPES = [
+  ...UNIFIED_META_OAUTH_SCOPES,
+  "ads_read",
+  "ads_management",
+  "leads_retrieval",
+];
+
 export interface SanitizedSocialConnection {
   id: string;
   platform: SocialPlatform;
@@ -104,6 +111,7 @@ export interface WorkspaceMetaStatus {
     metaUserName: string;
     metaPictureUrl?: string;
     grantedScopes: string[];
+    hasAdsToken?: boolean;
     status: ConnectionStatus;
     lastError?: string | null;
     tokenExpiresAt?: string | null;
@@ -241,6 +249,93 @@ export async function saveWorkspaceMetaAppConfig(params: {
   };
 }
 
+export async function saveWorkspaceMetaAdsToken(params: {
+  workspaceId: string;
+  adsToken: string;
+}): Promise<{ adsGrantedScopes: string[]; adAccountsCount: number }> {
+  const token = params.adsToken.trim();
+  if (!token || token.length < 20) {
+    throw new Error("Please paste a valid Meta Marketing / System User token.");
+  }
+
+  const { metaConnections } = await getCollections();
+  const wsId = new ObjectId(params.workspaceId);
+  const existing = await metaConnections.findOne({
+    workspaceId: wsId,
+    status: "connected",
+  });
+  if (!existing) {
+    throw new Error(
+      "Connect your primary Meta account first before attaching a Marketing API token."
+    );
+  }
+
+  let scopes: string[] = [];
+  try {
+    const permRes = await metaGraphFetch<PermissionsResponse>(
+      "/me/permissions",
+      {
+        host: "facebook",
+        method: "GET",
+        accessToken: token,
+      }
+    );
+    scopes = (permRes.data || [])
+      .filter((p) => p.status === "granted")
+      .map((p) => p.permission);
+  } catch {
+    throw new Error(
+      "Meta rejected this access token when verifying permissions. Generate a fresh token in Graph API Explorer or Business Settings."
+    );
+  }
+
+  let adAccountsCount = 0;
+  try {
+    const accRes = await metaGraphFetch<{ data?: Array<{ id?: string }> }>(
+      "/me/adaccounts",
+      {
+        host: "facebook",
+        method: "GET",
+        query: { fields: "id", limit: 25 },
+        accessToken: token,
+      }
+    );
+    adAccountsCount = Array.isArray(accRes.data) ? accRes.data.length : 0;
+  } catch {
+    if (!scopes.includes("ads_read") && !scopes.includes("ads_management")) {
+      throw new Error(
+        "This token does not have ads_read or ads_management permission granted."
+      );
+    }
+  }
+
+  await metaConnections.updateOne(
+    { _id: existing._id },
+    {
+      $set: {
+        encryptedAdsToken: encryptSecret(token),
+        adsGrantedScopes: scopes,
+        updatedAt: new Date(),
+      },
+    }
+  );
+
+  return { adsGrantedScopes: scopes, adAccountsCount };
+}
+
+export async function clearWorkspaceMetaAdsToken(
+  workspaceId: string
+): Promise<void> {
+  const { metaConnections } = await getCollections();
+  await metaConnections.updateOne(
+    { workspaceId: new ObjectId(workspaceId) },
+    {
+      $unset: { encryptedAdsToken: "", adsGrantedScopes: "" },
+      $set: { updatedAt: new Date() },
+    }
+  );
+}
+
 export async function deleteWorkspaceMetaAppConfig(
   workspaceId: string
 ): Promise<void> {
@@ -317,7 +412,13 @@ export async function getWorkspaceMetaStatus(
           metaUserId: metaConn.metaUserId,
           metaUserName: metaConn.metaUserName,
           metaPictureUrl: metaConn.metaPictureUrl,
-          grantedScopes: metaConn.grantedScopes || [],
+          grantedScopes: Array.from(
+            new Set([
+              ...(metaConn.grantedScopes || []),
+              ...(metaConn.adsGrantedScopes || []),
+            ])
+          ),
+          hasAdsToken: Boolean(metaConn.encryptedAdsToken),
           status: metaConn.status,
           lastError: metaConn.lastError || null,
           tokenExpiresAt: metaConn.tokenExpiresAt
@@ -337,6 +438,7 @@ export async function createOAuthAuthorizationUrl(params: {
   platform: OAuthScopeTarget;
   requestOrigin?: string;
   forceReauth?: boolean;
+  includeAdsScopes?: boolean;
 }): Promise<{ authorizationUrl: string; authMethod: MetaAuthMethod }> {
   const cfg = await requireWorkspaceMetaAppConfig(params.workspaceId);
   const graphVersion = getMetaGraphVersion();
@@ -365,7 +467,7 @@ export async function createOAuthAuthorizationUrl(params: {
     url.searchParams.set("redirect_uri", redirectUri);
     url.searchParams.set("state", rawState);
     url.searchParams.set("response_type", "code");
-    if (cfg.fbLoginConfigId) {
+    if (cfg.fbLoginConfigId && !params.includeAdsScopes) {
       // Facebook Login for Business uses config_id instead of raw scope strings
       url.searchParams.set("config_id", cfg.fbLoginConfigId);
       url.searchParams.set("override_default_response_type", "true");
@@ -373,7 +475,10 @@ export async function createOAuthAuthorizationUrl(params: {
         url.searchParams.set("auth_type", "reauthenticate");
       }
     } else {
-      url.searchParams.set("scope", UNIFIED_META_OAUTH_SCOPES.join(","));
+      const scopeList = params.includeAdsScopes
+        ? META_ADS_OAUTH_SCOPES
+        : UNIFIED_META_OAUTH_SCOPES;
+      url.searchParams.set("scope", scopeList.join(","));
       url.searchParams.set(
         "auth_type",
         params.forceReauth ? "reauthenticate" : "rerequest"

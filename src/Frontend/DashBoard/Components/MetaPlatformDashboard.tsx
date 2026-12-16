@@ -183,6 +183,7 @@ export default function MetaPlatformDashboard({
   const [selectedPost, setSelectedPost] = useState<UnifiedPostItem | null>(
     null
   );
+  const [videoLoadFailed, setVideoLoadFailed] = useState(false);
   const [carouselIdx, setCarouselIdx] = useState(0);
   const [refreshingPost, setRefreshingPost] = useState(false);
   const [isEditingPost, setIsEditingPost] = useState(false);
@@ -473,6 +474,7 @@ export default function MetaPlatformDashboard({
     initialMode: "view" | "edit" | "delete" = "view"
   ) => {
     setSelectedPost(item);
+    setVideoLoadFailed(false);
     setCarouselIdx(0);
     setModalActionError(null);
     setIsEditingPost(initialMode === "edit");
@@ -1357,11 +1359,11 @@ export default function MetaPlatformDashboard({
           onClick={() => setSelectedPost(null)}
         >
           <div
-            className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-[28px] bg-white border border-orange-200 shadow-2xl grid grid-cols-1 md:grid-cols-12"
+            className="w-full max-w-5xl max-h-[90vh] md:h-[86vh] overflow-y-auto md:overflow-hidden rounded-[28px] bg-white border border-orange-200 shadow-2xl grid grid-cols-1 md:grid-cols-12"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Left: Media Preview */}
-            <div className="md:col-span-6 bg-[#141210] flex flex-col items-center justify-center relative min-h-[300px] md:min-h-[460px]">
+            {/* Left: Media Preview (Fixed on desktop so only right panel scrolls) */}
+            <div className="md:col-span-6 bg-[#141210] flex flex-col items-center justify-center relative min-h-[300px] md:h-full overflow-hidden">
               {(() => {
                 const kids = getPostChildren(selectedPost);
                 const activeSlide = kids[carouselIdx] || null;
@@ -1373,16 +1375,49 @@ export default function MetaPlatformDashboard({
                     activeSlide?.mediaType === "VIDEO") &&
                   (activeSlide?.mediaUrl || selectedPost.raw.mediaUrl)
                 ) {
+                  const rawVideoUrl =
+                    activeSlide?.mediaUrl || selectedPost.raw.mediaUrl || "";
+                  const posterUrl =
+                    activeSlide?.thumbnailUrl || selectedPost.raw.thumbnailUrl;
+                  if (videoLoadFailed) {
+                    return (
+                      <div className="relative w-full h-full flex items-center justify-center">
+                        {posterUrl && (
+                          <img
+                            src={posterUrl}
+                            alt="Reel preview"
+                            className="w-full h-full max-h-[86vh] object-contain opacity-80"
+                          />
+                        )}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-6 text-center gap-3">
+                          <p className="text-xs font-medium text-white max-w-xs">
+                            Instagram blocked direct video playback for this Reel (expired CDN link or licensed audio).
+                          </p>
+                          {selectedPost.raw.permalink && (
+                            <a
+                              href={selectedPost.raw.permalink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-md"
+                            >
+                              Watch on Instagram ↗
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <video
-                      src={activeSlide?.mediaUrl || selectedPost.raw.mediaUrl}
-                      poster={
-                        activeSlide?.thumbnailUrl ||
-                        selectedPost.raw.thumbnailUrl
-                      }
+                      src={`/api/integrations/meta/media-proxy?url=${encodeURIComponent(
+                        rawVideoUrl
+                      )}`}
+                      poster={posterUrl}
                       controls
                       playsInline
-                      className="w-full h-full max-h-[520px] object-contain"
+                      preload="metadata"
+                      onError={() => setVideoLoadFailed(true)}
+                      className="w-full h-full max-h-[86vh] object-contain"
                     />
                   );
                 }
@@ -1391,13 +1426,46 @@ export default function MetaPlatformDashboard({
                   selectedPost.platform === "facebook" &&
                   selectedPost.raw.videoUrl
                 ) {
+                  const rawFbVideoUrl = selectedPost.raw.videoUrl || "";
+                  if (videoLoadFailed) {
+                    return (
+                      <div className="relative w-full h-full flex items-center justify-center">
+                        {selectedPost.raw.mediaUrl && (
+                          <img
+                            src={selectedPost.raw.mediaUrl}
+                            alt="Video preview"
+                            className="w-full h-full max-h-[86vh] object-contain opacity-80"
+                          />
+                        )}
+                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/45 p-6 text-center gap-3">
+                          <p className="text-xs font-medium text-white max-w-xs">
+                            Video stream unavailable (expired Meta CDN link).
+                          </p>
+                          {selectedPost.raw.permalinkUrl && (
+                            <a
+                              href={selectedPost.raw.permalinkUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-md"
+                            >
+                              Watch on Facebook ↗
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  }
                   return (
                     <video
-                      src={selectedPost.raw.videoUrl}
+                      src={`/api/integrations/meta/media-proxy?url=${encodeURIComponent(
+                        rawFbVideoUrl
+                      )}`}
                       poster={selectedPost.raw.mediaUrl}
                       controls
                       playsInline
-                      className="w-full h-full max-h-[520px] object-contain"
+                      preload="metadata"
+                      onError={() => setVideoLoadFailed(true)}
+                      className="w-full h-full max-h-[86vh] object-contain"
                     />
                   );
                 }
@@ -1458,8 +1526,8 @@ export default function MetaPlatformDashboard({
               )}
             </div>
 
-            {/* Right: Detailed Performance Metrics */}
-            <div className="md:col-span-6 p-6 sm:p-7 flex flex-col justify-between gap-5">
+            {/* Right: Detailed Performance Metrics (Scrollable independently on desktop) */}
+            <div className="md:col-span-6 md:h-full md:overflow-y-auto p-6 sm:p-7 flex flex-col justify-between gap-5">
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>

@@ -80,3 +80,4 @@ export function useDashboardData(enabled: boolean, days: DaysRange) {
 
   return { overviewData, loading, error, reload: load };
 }
+

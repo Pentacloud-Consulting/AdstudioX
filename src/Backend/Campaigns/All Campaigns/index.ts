@@ -11,6 +11,7 @@ export type {
 export {
   getConnectedSocialTargets,
   listCampaigns,
+  getCampaignById,
   createCampaign,
   updateCampaign,
   updateCampaignStatus,

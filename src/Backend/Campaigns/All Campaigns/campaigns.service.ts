@@ -97,6 +97,22 @@ export async function listCampaigns(params: {
     .toArray();
 }
 
+export async function getCampaignById(
+  workspaceId: string,
+  campaignId: string
+): Promise<CampaignRecord | null> {
+  if (!isMongoConfigured()) return null;
+
+  const db = await getDb();
+  const doc = await db
+    .collection<StoredCampaignDoc>(COLLECTION_NAME)
+    .findOne(
+      { workspaceId, id: campaignId },
+      { projection: { _id: 0 } }
+    );
+  return doc ?? null;
+}
+
 export async function createCampaign(
   input: CreateCampaignInput
 ): Promise<CampaignRecord> {
@@ -119,6 +135,15 @@ export async function createCampaign(
     endDate: input.endDate,
     targetAccountId: input.targetAccountId,
     targetAccountName: input.targetAccountName,
+    ...(input.adAccountId ? { adAccountId: input.adAccountId } : {}),
+    ...(input.adAccountName ? { adAccountName: input.adAccountName } : {}),
+    ...(input.leadFormId ? { leadFormId: input.leadFormId } : {}),
+    ...(input.leadFormName ? { leadFormName: input.leadFormName } : {}),
+    ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
+    ...(input.destinationUrl ? { destinationUrl: input.destinationUrl } : {}),
+    ...(input.headline ? { headline: input.headline } : {}),
+    ...(input.primaryText ? { primaryText: input.primaryText } : {}),
+    ...(input.ctaType ? { ctaType: input.ctaType } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -178,6 +203,21 @@ export async function updateCampaign(
   if (input.targetAccountName !== undefined) {
     setFields.targetAccountName = input.targetAccountName;
   }
+  if (input.adAccountId !== undefined) setFields.adAccountId = input.adAccountId;
+  if (input.adAccountName !== undefined) setFields.adAccountName = input.adAccountName;
+  if (input.leadFormId !== undefined) setFields.leadFormId = input.leadFormId;
+  if (input.leadFormName !== undefined) setFields.leadFormName = input.leadFormName;
+  if (input.mediaAssetId !== undefined) setFields.mediaAssetId = input.mediaAssetId;
+  if (input.destinationUrl !== undefined) setFields.destinationUrl = input.destinationUrl;
+  if (input.headline !== undefined) setFields.headline = input.headline;
+  if (input.primaryText !== undefined) setFields.primaryText = input.primaryText;
+  if (input.ctaType !== undefined) setFields.ctaType = input.ctaType;
+  if (input.remoteCampaignId !== undefined) {
+    setFields.remoteCampaignId = input.remoteCampaignId;
+  }
+  if (input.remoteAdSetId !== undefined) setFields.remoteAdSetId = input.remoteAdSetId;
+  if (input.remoteAdId !== undefined) setFields.remoteAdId = input.remoteAdId;
+  if (input.remoteStatus !== undefined) setFields.remoteStatus = input.remoteStatus;
 
   const db = await getDb();
   const res = await db

@@ -2,16 +2,27 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import {
+  BarChart3,
   CheckCircle2,
   Loader2,
   Megaphone,
+  MessageSquareHeart,
+  MoreVertical,
   PauseCircle,
   Pencil,
   PlayCircle,
   Plus,
+  Rocket,
   Trash2,
+  Users,
 } from "lucide-react";
 import EditCampaignModal from "./EditCampaignModal";
+import PaidAdSetupModal, {
+  type PaidSetupCampaignItem,
+} from "./PaidAdSetupModal";
+import { CampaignAnalysisPage } from "../Campaign Analysis";
+import { CampaignSentimentsPage } from "../Campaign Sentiments";
+import { PaidLeadsPage } from "../Paid Leads";
 import ChannelTabBar, {
   type ActiveChannelFilter,
   type ChannelConnectionFlags,
@@ -24,30 +35,38 @@ interface ConnectedTarget {
   subtitle?: string;
 }
 
-interface CampaignItem {
+interface AdAccountSummary {
   id: string;
   name: string;
-  objective: string;
-  campaignType: "organic" | "paid";
-  channel: "facebook" | "instagram" | "linkedin";
-  status: "active" | "inactive" | "scheduled" | "completed";
-  budget: number;
   currency: string;
+}
+
+interface CampaignItem extends PaidSetupCampaignItem {
+  campaignType: "organic" | "paid";
+  status: "active" | "inactive" | "scheduled" | "completed";
   startDate: string;
   endDate: string;
-  targetAccountId?: string;
   targetAccountName?: string;
 }
 
 interface AllCampaignsPageProps {
   connected?: ChannelConnectionFlags;
   onOpenIntegration?: (channel: "fb" | "instagram" | "linkedin") => void;
+  onOpenStorage?: () => void;
 }
+
+type CampaignsSubView =
+  | { mode: "list" }
+  | { mode: "analysis"; campaignId: string }
+  | { mode: "sentiments" }
+  | { mode: "leads"; campaignId?: string };
 
 export default function AllCampaignsPage({
   connected,
   onOpenIntegration,
+  onOpenStorage,
 }: AllCampaignsPageProps) {
+  const [subView, setSubView] = useState<CampaignsSubView>({ mode: "list" });
   const [channel, setChannel] = useState<ActiveChannelFilter>("all");
   const [statusFilter, setStatusFilter] = useState<
     "all" | "active" | "inactive" | "scheduled" | "completed"
@@ -61,6 +80,14 @@ export default function AllCampaignsPage({
   const [editingCampaign, setEditingCampaign] = useState<CampaignItem | null>(
     null
   );
+  const [paidSetupCampaign, setPaidSetupCampaign] =
+    useState<CampaignItem | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [metaAdAccounts, setMetaAdAccounts] = useState<AdAccountSummary[]>([]);
+  const [linkedInAdAccounts, setLinkedInAdAccounts] = useState<
+    AdAccountSummary[]
+  >([]);
+  const [hasMetaAdsRead, setHasMetaAdsRead] = useState(false);
 
   const [name, setName] = useState("");
   const [objective, setObjective] = useState("Brand Awareness & Engagement");
@@ -69,6 +96,8 @@ export default function AllCampaignsPage({
     "facebook" | "instagram" | "linkedin"
   >("facebook");
   const [targetId, setTargetId] = useState("");
+  const [adAccountId, setAdAccountId] = useState("");
+  const [currency, setCurrency] = useState("USD");
   const [budget, setBudget] = useState("0");
   const [startDate, setStartDate] = useState(() =>
     new Date().toISOString().slice(0, 10)
@@ -104,8 +133,55 @@ export default function AllCampaignsPage({
   }, [channel, statusFilter]);
 
   useEffect(() => {
-    void loadData();
-  }, [loadData]);
+    let active = true;
+    const qs = new URLSearchParams({ channel, status: statusFilter });
+    fetch(`/api/campaigns?${qs.toString()}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then(
+        (data: {
+          ok?: boolean;
+          error?: string;
+          campaigns?: CampaignItem[];
+          connectedTargets?: ConnectedTarget[];
+        }) => {
+          if (!active) return;
+          if (!data.ok) {
+            setErrorMsg(data.error || "Failed to load campaigns.");
+            return;
+          }
+          setErrorMsg(null);
+          setCampaigns(data.campaigns ?? []);
+          setTargets(data.connectedTargets ?? []);
+        }
+      )
+      .catch(() => {
+        if (active) setErrorMsg("Failed to load campaigns.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    fetch("/api/campaigns/paid/accounts", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then(
+        (json: {
+          data?: {
+            meta?: { hasAdsRead?: boolean; accounts?: AdAccountSummary[] };
+            linkedin?: { accounts?: AdAccountSummary[] };
+          };
+        } | null) => {
+          if (!active || !json?.data) return;
+          setHasMetaAdsRead(Boolean(json.data.meta?.hasAdsRead));
+          setMetaAdAccounts(json.data.meta?.accounts ?? []);
+          setLinkedInAdAccounts(json.data.linkedin?.accounts ?? []);
+        }
+      )
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [channel, statusFilter]);
 
   const channelTargets = targets.filter((t) => t.platform === formChannel);
 
@@ -115,6 +191,9 @@ export default function AllCampaignsPage({
     setErrorMsg(null);
     try {
       const selectedTarget = channelTargets.find((t) => t.id === targetId);
+      const activeAdAccList =
+        formChannel === "linkedin" ? linkedInAdAccounts : metaAdAccounts;
+      const selectedAdAcc = activeAdAccList.find((a) => a.id === adAccountId);
       const res = await fetch("/api/campaigns", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -125,11 +204,20 @@ export default function AllCampaignsPage({
           channel: formChannel,
           status: "active",
           budget: campaignType === "paid" ? Number(budget) || 0 : 0,
-          currency: "USD",
+          currency:
+            campaignType === "paid"
+              ? selectedAdAcc?.currency || currency || "USD"
+              : "USD",
           startDate,
           endDate,
           targetAccountId: selectedTarget?.id,
           targetAccountName: selectedTarget?.name,
+          ...(campaignType === "paid" && selectedAdAcc
+            ? {
+                adAccountId: selectedAdAcc.id,
+                adAccountName: selectedAdAcc.name,
+              }
+            : {}),
         }),
       });
       const data = (await res.json()) as { ok?: boolean; error?: string };
@@ -177,6 +265,40 @@ export default function AllCampaignsPage({
     }
   };
 
+  if (subView.mode === "analysis") {
+    return (
+      <CampaignAnalysisPage
+        campaignId={subView.campaignId}
+        onBack={() => setSubView({ mode: "list" })}
+        onOpenIntegration={onOpenIntegration}
+        onOpenStorage={onOpenStorage}
+      />
+    );
+  }
+
+  if (subView.mode === "sentiments") {
+    return (
+      <CampaignSentimentsPage
+        onBack={() => setSubView({ mode: "list" })}
+        onSelectCampaign={(id) =>
+          setSubView({ mode: "analysis", campaignId: id })
+        }
+      />
+    );
+  }
+
+  if (subView.mode === "leads") {
+    return (
+      <PaidLeadsPage
+        initialCampaignId={subView.campaignId || ""}
+        fbPageIds={targets
+          .filter((t) => t.platform === "facebook")
+          .map((t) => ({ id: t.id, name: t.name }))}
+        onBack={() => setSubView({ mode: "list" })}
+      />
+    );
+  }
+
   return (
     <section className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)] space-y-6">
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-orange-100">
@@ -193,14 +315,34 @@ export default function AllCampaignsPage({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCreate((v) => !v)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{showCreate ? "Close Form" : "New Campaign"}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSubView({ mode: "leads" })}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-orange-200 hover:border-[#EA580C] text-xs font-semibold text-[#141210] hover:text-[#EA580C] cursor-pointer"
+          >
+            <Users className="w-4 h-4 text-[#EA580C]" />
+            <span>Paid Leads</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSubView({ mode: "sentiments" })}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-orange-200 hover:border-[#EA580C] text-xs font-semibold text-[#141210] hover:text-[#EA580C] cursor-pointer"
+          >
+            <MessageSquareHeart className="w-4 h-4 text-[#EA580C]" />
+            <span>Sentiments</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowCreate((v) => !v)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{showCreate ? "Close Form" : "New Campaign"}</span>
+          </button>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -365,18 +507,70 @@ export default function AllCampaignsPage({
             </div>
 
             {campaignType === "paid" && (
-              <div>
-                <label className="block font-semibold text-[#141210] mb-1">
-                  Budget (USD)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={budget}
-                  onChange={(e) => setBudget(e.target.value)}
-                  className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
-                />
-              </div>
+              <>
+                <div>
+                  <label className="block font-semibold text-[#141210] mb-1">
+                    Budget &amp; Currency
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={currency}
+                      onChange={(e) => setCurrency(e.target.value)}
+                      className="rounded-xl bg-white border border-orange-200 px-2.5 py-2 text-xs font-semibold outline-none focus:border-[#EA580C]"
+                    >
+                      <option value="USD">USD</option>
+                      <option value="INR">INR</option>
+                      <option value="AED">AED</option>
+                      <option value="EUR">EUR</option>
+                    </select>
+                    <input
+                      type="number"
+                      min={0}
+                      value={budget}
+                      onChange={(e) => setBudget(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#141210] mb-1">
+                    Ad Account (for Spend &amp; Leads)
+                  </label>
+                  {(formChannel === "linkedin"
+                    ? linkedInAdAccounts
+                    : metaAdAccounts
+                  ).length > 0 ? (
+                    <select
+                      value={adAccountId}
+                      onChange={(e) => setAdAccountId(e.target.value)}
+                      className="w-full rounded-xl bg-white border border-orange-200 px-3 py-2 text-sm outline-none focus:border-[#EA580C]"
+                    >
+                      <option value="">Select Ad Account...</option>
+                      {(formChannel === "linkedin"
+                        ? linkedInAdAccounts
+                        : metaAdAccounts
+                      ).map((acc) => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name} ({acc.currency})
+                        </option>
+                      ))}
+                    </select>
+                  ) : formChannel !== "linkedin" && !hasMetaAdsRead ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenIntegration?.("fb")}
+                      className="w-full text-left rounded-xl bg-white border border-orange-200 px-3 py-2 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                    >
+                      Optional: Add Meta Marketing Token →
+                    </button>
+                  ) : (
+                    <span className="block rounded-xl bg-white border border-orange-100 px-3 py-2 text-xs text-stone-500">
+                      No Ad Accounts synced yet.
+                    </span>
+                  )}
+                </div>
+              </>
             )}
           </div>
 
@@ -449,40 +643,133 @@ export default function AllCampaignsPage({
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="relative shrink-0">
                 <button
                   type="button"
-                  onClick={() => setEditingCampaign(camp)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-orange-200 text-xs font-semibold text-[#141210] hover:border-[#EA580C] cursor-pointer"
+                  aria-label={`Actions for ${camp.name}`}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenuId === camp.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setOpenMenuId((prev) =>
+                      prev === camp.id ? null : camp.id
+                    );
+                  }}
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white border border-orange-200 text-stone-600 hover:border-[#EA580C] hover:text-[#EA580C] cursor-pointer transition-colors"
                 >
-                  <Pencil className="w-3.5 h-3.5 text-[#EA580C]" />
-                  Edit
+                  <MoreVertical className="w-4 h-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void handleToggleStatus(camp)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-orange-200 text-xs font-semibold text-[#141210] hover:border-[#EA580C] cursor-pointer"
-                >
-                  {camp.status === "active" ? (
-                    <>
-                      <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
-                      Pause
-                    </>
-                  ) : (
-                    <>
-                      <PlayCircle className="w-3.5 h-3.5 text-emerald-600" />
-                      Activate
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(camp.id)}
-                  aria-label="Delete campaign"
-                  className="p-2 rounded-xl bg-white border border-red-200 text-red-600 hover:bg-red-50 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+
+                {openMenuId === camp.id && (
+                  <>
+                    <div
+                      aria-hidden="true"
+                      onClick={() => setOpenMenuId(null)}
+                      className="fixed inset-0 z-20"
+                    />
+                    <div
+                      role="menu"
+                      aria-label={`${camp.name} actions`}
+                      className="absolute right-0 mt-1.5 w-48 rounded-2xl bg-white border border-orange-200 shadow-xl py-1.5 z-30 text-xs"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          setSubView({ mode: "analysis", campaignId: camp.id });
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-[#EA580C] hover:bg-[#FFF9F4] cursor-pointer"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" />
+                        <span>Analysis</span>
+                      </button>
+
+                      {camp.campaignType === "paid" && (
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setSubView({ mode: "leads", campaignId: camp.id });
+                          }}
+                          className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-[#141210] hover:bg-[#FFF9F4] cursor-pointer"
+                        >
+                          <Users className="w-3.5 h-3.5 text-[#EA580C]" />
+                          <span>Paid Leads</span>
+                        </button>
+                      )}
+
+                      {camp.campaignType === "paid" &&
+                        camp.channel !== "linkedin" && (
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              setPaidSetupCampaign(camp);
+                            }}
+                            className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-[#141210] hover:bg-[#FFF9F4] cursor-pointer"
+                          >
+                            <Rocket className="w-3.5 h-3.5 text-[#EA580C]" />
+                            <span>
+                              {camp.remoteCampaignId ? "Ad Linked" : "Ad Setup"}
+                            </span>
+                          </button>
+                        )}
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          setEditingCampaign(camp);
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-medium text-[#141210] hover:bg-[#FFF9F4] cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5 text-[#EA580C]" />
+                        <span>Edit</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          void handleToggleStatus(camp);
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-medium text-[#141210] hover:bg-[#FFF9F4] cursor-pointer"
+                      >
+                        {camp.status === "active" ? (
+                          <>
+                            <PauseCircle className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Pause</span>
+                          </>
+                        ) : (
+                          <>
+                            <PlayCircle className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Activate</span>
+                          </>
+                        )}
+                      </button>
+
+                      <div className="my-1 border-t border-orange-100" />
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setOpenMenuId(null);
+                          void handleDelete(camp.id);
+                        }}
+                        className="w-full px-3.5 py-2 text-left flex items-center gap-2 font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </article>
           ))}
@@ -500,6 +787,18 @@ export default function AllCampaignsPage({
           targets={targets}
           onClose={() => setEditingCampaign(null)}
           onSaved={loadData}
+        />
+      )}
+
+      {paidSetupCampaign && (
+        <PaidAdSetupModal
+          campaign={paidSetupCampaign}
+          targets={targets}
+          onClose={() => setPaidSetupCampaign(null)}
+          onLaunched={loadData}
+          onOpenLeadsPage={(cid) =>
+            setSubView({ mode: "leads", campaignId: cid })
+          }
         />
       )}
     </section>

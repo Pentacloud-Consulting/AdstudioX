@@ -31,6 +31,7 @@ import {
 import { AssetsPage, TemplatesPage } from "@/Frontend/DashBoard/Creative Studio";
 import {
   CHANNEL_META,
+  CampaignsSection,
   ChannelActivityChart,
   ChannelTabs,
   ConnectedChannelsSummary,
@@ -38,11 +39,15 @@ import {
   KpiCards,
   LinkedInAdAccounts,
   LinkedInReport,
+  PostsSection,
   ReachByPlatform,
+  RecentActivity,
+  StorageDeliverySection,
   formatCompactNumber,
   useDashboardData,
   useLinkedInStatus,
   useMetaStatus,
+  useStorageSummary,
   type ChannelBreakdownItem,
   type DaysRange,
   type KpiCardItem,
@@ -120,6 +125,42 @@ export default function OverAll() {
     error: overviewError,
     reload: reloadOverview,
   } = useDashboardData(authed && activeNav === "dashboard", days);
+  const {
+    summary: storageSummary,
+    loading: loadingStorageSummary,
+    error: storageSummaryError,
+    reload: reloadStorageSummary,
+  } = useStorageSummary(authed && activeNav === "dashboard", days);
+  const [exportingLinkedIn, setExportingLinkedIn] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<string | null>(null);
+
+  const handleExportLinkedInReport = async () => {
+    setExportingLinkedIn(true);
+    setExportFeedback(null);
+    try {
+      const res = await fetch("/api/reporting/unified", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days, exportToStorage: true }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        storageWrite?: { status?: string };
+      };
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Export failed.");
+      }
+      setExportFeedback("LinkedIn report exported to your BYOS storage.");
+      void reloadStorageSummary();
+    } catch (err) {
+      setExportFeedback(
+        err instanceof Error ? err.message : "Could not export report."
+      );
+    } finally {
+      setExportingLinkedIn(false);
+    }
+  };
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -440,6 +481,63 @@ export default function OverAll() {
                 error={overviewError}
                 onManageCampaigns={() => setActiveNav("campaigns")}
                 onOpenChannel={setActiveNav}
+                storageConnected={Boolean(
+                  storageSummary?.connected || linkedInState.storageConnected
+                )}
+                exportingLinkedIn={exportingLinkedIn}
+                exportFeedback={exportFeedback}
+                onExportLinkedInReport={() => void handleExportLinkedInReport()}
+              />
+
+              <StorageDeliverySection
+                summary={storageSummary}
+                days={days}
+                loading={loadingStorageSummary}
+                error={storageSummaryError}
+                onRetry={() => void reloadStorageSummary()}
+                onOpenStorage={() => setActiveNav("mongodb")}
+              />
+
+              <PostsSection
+                selectedChannel={selectedChannel}
+                publishedBatches={overviewData.publishedBatches}
+                scheduledPosts={overviewData.scheduledPosts}
+                loading={loadingOverview}
+                error={overviewError}
+                onRetry={() => void reloadOverview()}
+                onOpenPublisher={() => router.push("/publisher")}
+              />
+
+              <CampaignsSection
+                selectedChannel={selectedChannel}
+                campaigns={overviewData.campaigns}
+                channelReachByPlatform={{
+                  facebook:
+                    (fbMetrics?.reach ?? 0) ||
+                    (fbMetrics?.impressionsOrViews ?? 0),
+                  instagram:
+                    (igMetrics?.reach ?? 0) ||
+                    (igMetrics?.impressionsOrViews ?? 0),
+                  linkedin:
+                    (liMetrics?.reach ?? 0) ||
+                    (liMetrics?.impressionsOrViews ?? 0),
+                }}
+                channelEngagementByPlatform={{
+                  facebook: fbMetrics?.engagement ?? 0,
+                  instagram: igMetrics?.engagement ?? 0,
+                  linkedin: liMetrics?.engagement ?? 0,
+                }}
+                loading={loadingOverview}
+                error={overviewError}
+                onRetry={() => void reloadOverview()}
+                onManageCampaigns={() => setActiveNav("campaigns")}
+              />
+
+              <RecentActivity
+                events={storageSummary?.activity ?? []}
+                loading={loadingStorageSummary}
+                error={storageSummaryError}
+                onRetry={() => void reloadStorageSummary()}
               />
 
               {selectedChannel === "linkedin" && (
@@ -571,6 +669,7 @@ export default function OverAll() {
                 linkedin: linkedInState.connected,
               }}
               onOpenIntegration={(ch) => setActiveNav(ch)}
+              onOpenStorage={() => setActiveNav("mongodb")}
             />
           )}
 

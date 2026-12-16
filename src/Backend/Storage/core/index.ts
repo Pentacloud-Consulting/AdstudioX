@@ -9,6 +9,16 @@ export {
   getRecentRouterAuditSummaries,
   storageRouter,
 } from "./storage.router";
+export {
+  aggregateStorageSummary,
+  getWorkspaceStorageSummary,
+  type DeliveryKind,
+  type RawAuditInput,
+  type StorageActivityItem,
+  type StorageDeliveryItem,
+  type StorageSummaryDays,
+  type StorageSummaryResult,
+} from "./summary.service";
 export { MongoDbStorageAdapter } from "./adapters/mongodb.adapter";
 export { S3StorageAdapter } from "./adapters/s3.adapter";
 export {

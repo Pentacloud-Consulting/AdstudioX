@@ -23,6 +23,19 @@ export interface CampaignRecord {
   endDate: string;
   targetAccountId?: string;
   targetAccountName?: string;
+  adAccountId?: string;
+  adAccountName?: string;
+  leadFormId?: string;
+  leadFormName?: string;
+  mediaAssetId?: string;
+  destinationUrl?: string;
+  headline?: string;
+  primaryText?: string;
+  ctaType?: string;
+  remoteCampaignId?: string;
+  remoteAdSetId?: string;
+  remoteAdId?: string;
+  remoteStatus?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -41,6 +54,15 @@ export interface CreateCampaignInput {
   endDate: string;
   targetAccountId?: string;
   targetAccountName?: string;
+  adAccountId?: string;
+  adAccountName?: string;
+  leadFormId?: string;
+  leadFormName?: string;
+  mediaAssetId?: string;
+  destinationUrl?: string;
+  headline?: string;
+  primaryText?: string;
+  ctaType?: string;
 }
 
 export interface UpdateCampaignInput {
@@ -57,5 +79,18 @@ export interface UpdateCampaignInput {
   endDate?: string;
   targetAccountId?: string;
   targetAccountName?: string;
+  adAccountId?: string;
+  adAccountName?: string;
+  leadFormId?: string;
+  leadFormName?: string;
+  mediaAssetId?: string;
+  destinationUrl?: string;
+  headline?: string;
+  primaryText?: string;
+  ctaType?: string;
+  remoteCampaignId?: string;
+  remoteAdSetId?: string;
+  remoteAdId?: string;
+  remoteStatus?: string;
 }
 

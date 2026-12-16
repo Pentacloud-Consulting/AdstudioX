@@ -25,6 +25,15 @@ const createSchema = z.object({
   endDate: z.string().trim().min(1),
   targetAccountId: z.string().trim().optional(),
   targetAccountName: z.string().trim().optional(),
+  adAccountId: z.string().trim().optional(),
+  adAccountName: z.string().trim().optional(),
+  leadFormId: z.string().trim().optional(),
+  leadFormName: z.string().trim().optional(),
+  mediaAssetId: z.string().trim().optional(),
+  destinationUrl: z.string().trim().max(500).optional(),
+  headline: z.string().trim().max(120).optional(),
+  primaryText: z.string().trim().max(1000).optional(),
+  ctaType: z.string().trim().max(40).optional(),
 });
 
 const patchSchema = z.object({
@@ -40,6 +49,15 @@ const patchSchema = z.object({
   endDate: z.string().trim().min(1).optional(),
   targetAccountId: z.string().trim().optional(),
   targetAccountName: z.string().trim().optional(),
+  adAccountId: z.string().trim().optional(),
+  adAccountName: z.string().trim().optional(),
+  leadFormId: z.string().trim().optional(),
+  leadFormName: z.string().trim().optional(),
+  mediaAssetId: z.string().trim().optional(),
+  destinationUrl: z.string().trim().max(500).optional(),
+  headline: z.string().trim().max(120).optional(),
+  primaryText: z.string().trim().max(1000).optional(),
+  ctaType: z.string().trim().max(40).optional(),
 });
 
 export async function GET(request: Request) {

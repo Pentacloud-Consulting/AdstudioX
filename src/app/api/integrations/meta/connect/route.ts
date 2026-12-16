@@ -12,6 +12,7 @@ export async function GET(request: Request) {
   const forceReauth =
     url.searchParams.get("switch") === "1" ||
     url.searchParams.get("reauth") === "1";
+  const includeAdsScopes = url.searchParams.get("ads") === "1";
 
   try {
     const ctx = await requireWorkspaceSession();
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
       platform: "meta",
       requestOrigin: origin,
       forceReauth,
+      includeAdsScopes,
     });
     return NextResponse.redirect(authorizationUrl);
   } catch (err) {

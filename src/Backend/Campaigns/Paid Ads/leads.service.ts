@@ -1,0 +1,536 @@
+import crypto from "crypto";
+import { ObjectId } from "mongodb";
+import {
+  getCampaignById,
+  listCampaigns,
+  updateCampaign,
+} from "@/Backend/Campaigns/All Campaigns";
+import { getCollections } from "@/Backend/DB/models";
+import { getDb, isMongoConfigured } from "@/Backend/DB/mongodb";
+import { sanitizeMediaAsset } from "@/Backend/Media/storage";
+import { metaGraphFetch } from "@/Backend/Meta/graphClient";
+import { decryptSecret } from "@/Backend/Security/crypto";
+import { CampaignAnalysisServiceError } from "../Campaign Analysis/analysis.types";
+import type {
+  LeadFormField,
+  LeadFormRecord,
+  PaidDailyMetricPoint,
+  PaidLeadRecord,
+  PaidLeadStatus,
+  PaidLeadsOverview,
+  PublicLeadFormDto,
+} from "./paid.types";
+
+const FORMS_COLLECTION = "paid_lead_forms";
+const LEADS_COLLECTION = "paid_leads";
+
+type StoredLeadFormDoc = LeadFormRecord & { _id?: ObjectId };
+type StoredPaidLeadDoc = PaidLeadRecord & { _id?: ObjectId };
+
+export const DEFAULT_LEAD_FORM_FIELDS: LeadFormField[] = [
+  { key: "full_name", label: "Full Name", type: "text", required: true },
+  { key: "email", label: "Email Address", type: "email", required: true },
+  { key: "phone", label: "Phone / WhatsApp Number", type: "tel", required: true },
+];
+
+async function buildSignedAssetPreview(
+  assetId?: string
+): Promise<{ url?: string; kind?: "image" | "video" | "gif" }> {
+  if (!assetId || !ObjectId.isValid(assetId) || !isMongoConfigured()) {
+    return {};
+  }
+  const { mediaAssets } = await getCollections();
+  const doc = await mediaAssets.findOne({ _id: new ObjectId(assetId) });
+  if (!doc) return {};
+
+  const { previewUrl } = sanitizeMediaAsset(doc);
+  const kind: "image" | "video" | "gif" =
+    doc.mimeType === "image/gif"
+      ? "gif"
+      : doc.mediaType === "video"
+      ? "video"
+      : "image";
+  return { url: previewUrl, kind };
+}
+
+export async function listLeadForms(
+  workspaceId: string,
+  campaignId?: string
+): Promise<LeadFormRecord[]> {
+  if (!isMongoConfigured()) return [];
+  const db = await getDb();
+  const filter: Record<string, unknown> = { workspaceId };
+  if (campaignId) filter.campaignId = campaignId;
+
+  return db
+    .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
+    .find(filter, { projection: { _id: 0 } })
+    .sort({ createdAt: -1 })
+    .limit(100)
+    .toArray();
+}
+
+export async function createLeadForm(input: {
+  workspaceId: string;
+  campaignId?: string;
+  channel?: "facebook" | "instagram" | "linkedin";
+  name: string;
+  headline: string;
+  description?: string;
+  mediaAssetId?: string;
+  fields?: LeadFormField[];
+  ctaLabel?: string;
+  privacyPolicyUrl?: string;
+  thankYouMessage?: string;
+  metaFormId?: string;
+}): Promise<LeadFormRecord> {
+  if (!isMongoConfigured()) {
+    throw new CampaignAnalysisServiceError(
+      "no_connection",
+      "Connect a database / BYOS MongoDB before creating Lead Forms.",
+      400
+    );
+  }
+
+  let campaignName: string | undefined;
+  let channel = input.channel ?? "facebook";
+  if (input.campaignId) {
+    const camp = await getCampaignById(input.workspaceId, input.campaignId);
+    if (!camp) {
+      throw new CampaignAnalysisServiceError(
+        "not_found",
+        "Linked campaign not found in this workspace.",
+        404
+      );
+    }
+    campaignName = camp.name;
+    channel = camp.channel;
+  }
+
+  const assetPreview = await buildSignedAssetPreview(input.mediaAssetId);
+  const now = new Date().toISOString();
+  const record: LeadFormRecord = {
+    id: crypto.randomUUID(),
+    workspaceId: input.workspaceId,
+    ...(input.campaignId ? { campaignId: input.campaignId, campaignName } : {}),
+    channel,
+    name: input.name.trim(),
+    headline: input.headline.trim(),
+    description: (input.description ?? "").trim(),
+    ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
+    ...(assetPreview.url
+      ? { mediaPreviewUrl: assetPreview.url, mediaKind: assetPreview.kind }
+      : {}),
+    fields:
+      input.fields && input.fields.length > 0
+        ? input.fields
+        : DEFAULT_LEAD_FORM_FIELDS,
+    ctaLabel: (input.ctaLabel || "Submit Details").trim(),
+    ...(input.privacyPolicyUrl?.trim()
+      ? { privacyPolicyUrl: input.privacyPolicyUrl.trim() }
+      : {}),
+    thankYouMessage: (
+      input.thankYouMessage ||
+      "Thanks! Our team received your details and will reach out shortly."
+    ).trim(),
+    ...(input.metaFormId ? { metaFormId: input.metaFormId } : {}),
+    leadsCount: 0,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const db = await getDb();
+  await db.collection<StoredLeadFormDoc>(FORMS_COLLECTION).insertOne({ ...record });
+
+  if (input.campaignId) {
+    await updateCampaign({
+      workspaceId: input.workspaceId,
+      campaignId: input.campaignId,
+      leadFormId: record.id,
+      leadFormName: record.name,
+      ...(input.mediaAssetId ? { mediaAssetId: input.mediaAssetId } : {}),
+    }).catch(() => {});
+  }
+
+  return record;
+}
+
+export async function deleteLeadForm(
+  workspaceId: string,
+  formId: string
+): Promise<boolean> {
+  if (!isMongoConfigured()) return false;
+  const db = await getDb();
+  const res = await db
+    .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
+    .deleteOne({ workspaceId, id: formId });
+  return res.deletedCount > 0;
+}
+
+export async function getPublicLeadFormById(
+  formId: string
+): Promise<PublicLeadFormDto | null> {
+  if (!isMongoConfigured() || !formId.trim()) return null;
+  const db = await getDb();
+  const doc = await db
+    .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
+    .findOne({ id: formId.trim() }, { projection: { _id: 0 } });
+
+  if (!doc) return null;
+
+  const refreshedPreview = doc.mediaAssetId
+    ? await buildSignedAssetPreview(doc.mediaAssetId)
+    : {};
+
+  return {
+    id: doc.id,
+    name: doc.name,
+    headline: doc.headline,
+    description: doc.description,
+    campaignName: doc.campaignName,
+    channel: doc.channel,
+    mediaPreviewUrl: refreshedPreview.url ?? doc.mediaPreviewUrl,
+    mediaKind: refreshedPreview.kind ?? doc.mediaKind,
+    fields: doc.fields,
+    ctaLabel: doc.ctaLabel,
+    privacyPolicyUrl: doc.privacyPolicyUrl,
+    thankYouMessage: doc.thankYouMessage,
+  };
+}
+
+export async function submitPublicLead(input: {
+  formId: string;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+  answers?: Record<string, string>;
+}): Promise<{ id: string; thankYouMessage: string }> {
+  if (!isMongoConfigured()) {
+    throw new CampaignAnalysisServiceError(
+      "no_connection",
+      "Form storage is temporarily unavailable.",
+      503
+    );
+  }
+
+  const db = await getDb();
+  const form = await db
+    .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
+    .findOne({ id: input.formId.trim() }, { projection: { _id: 0 } });
+
+  if (!form) {
+    throw new CampaignAnalysisServiceError(
+      "not_found",
+      "This lead form no longer exists.",
+      404
+    );
+  }
+
+  const cleanAnswers: Record<string, string> = {};
+  for (const [k, v] of Object.entries(input.answers ?? {})) {
+    if (typeof v === "string" && v.trim()) {
+      cleanAnswers[k.slice(0, 60)] = v.trim().slice(0, 500);
+    }
+  }
+
+  const fullName = (input.fullName || cleanAnswers.full_name || "").trim();
+  const email = (input.email || cleanAnswers.email || "").trim();
+  const phone = (input.phone || cleanAnswers.phone || "").trim();
+
+  if (!fullName && !email && !phone) {
+    throw new CampaignAnalysisServiceError(
+      "validation_error",
+      "Please enter your Name, Email, or Phone number to submit.",
+      400
+    );
+  }
+
+  const now = new Date().toISOString();
+  const lead: PaidLeadRecord = {
+    id: crypto.randomUUID(),
+    workspaceId: form.workspaceId,
+    ...(form.campaignId
+      ? { campaignId: form.campaignId, campaignName: form.campaignName }
+      : {}),
+    formId: form.id,
+    formName: form.name,
+    channel: form.channel,
+    source: "adstudiox_form",
+    fullName: fullName || "Anonymous Lead",
+    email,
+    phone,
+    answers: cleanAnswers,
+    status: "new",
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await db.collection<StoredPaidLeadDoc>(LEADS_COLLECTION).insertOne({ ...lead });
+  await db
+    .collection<StoredLeadFormDoc>(FORMS_COLLECTION)
+    .updateOne(
+      { id: form.id, workspaceId: form.workspaceId },
+      { $inc: { leadsCount: 1 }, $set: { updatedAt: now } }
+    );
+
+  return {
+    id: lead.id,
+    thankYouMessage: form.thankYouMessage,
+  };
+}
+
+export async function listPaidLeadsOverview(
+  workspaceId: string,
+  filters?: { campaignId?: string; status?: PaidLeadStatus | "all" }
+): Promise<PaidLeadsOverview> {
+  if (!isMongoConfigured()) {
+    return {
+      totals: {
+        totalLeads: 0,
+        newLeads: 0,
+        qualifiedLeads: 0,
+        activeForms: 0,
+        totalPlannedBudget: 0,
+      },
+      leads: [],
+      forms: [],
+    };
+  }
+
+  const db = await getDb();
+  const leadFilter: Record<string, unknown> = { workspaceId };
+  if (filters?.campaignId) leadFilter.campaignId = filters.campaignId;
+  if (filters?.status && filters.status !== "all") {
+    leadFilter.status = filters.status;
+  }
+
+  const [leads, forms, allCampaigns] = await Promise.all([
+    db
+      .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
+      .find(leadFilter, { projection: { _id: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(250)
+      .toArray(),
+    listLeadForms(workspaceId, filters?.campaignId),
+    listCampaigns({ workspaceId }),
+  ]);
+
+  const paidCampaigns = allCampaigns.filter((c) => {
+    if (filters?.campaignId && c.id !== filters.campaignId) return false;
+    return c.campaignType === "paid";
+  });
+
+  const totalPlannedBudget = paidCampaigns.reduce(
+    (sum, c) => sum + (Number.isFinite(c.budget) ? c.budget : 0),
+    0
+  );
+
+  return {
+    totals: {
+      totalLeads: leads.length,
+      newLeads: leads.filter((l) => l.status === "new").length,
+      qualifiedLeads: leads.filter((l) => l.status === "qualified").length,
+      activeForms: forms.length,
+      totalPlannedBudget,
+    },
+    leads,
+    forms,
+  };
+}
+
+export async function updatePaidLeadStatus(
+  workspaceId: string,
+  leadId: string,
+  status: PaidLeadStatus
+): Promise<PaidLeadRecord | null> {
+  if (!isMongoConfigured()) return null;
+  const db = await getDb();
+  const updated = await db
+    .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
+    .findOneAndUpdate(
+      { workspaceId, id: leadId },
+      { $set: { status, updatedAt: new Date().toISOString() } },
+      { returnDocument: "after", projection: { _id: 0 } }
+    );
+  return updated ?? null;
+}
+
+export async function syncMetaInstantLeads(params: {
+  workspaceId: string;
+  pageId: string;
+  campaignId?: string;
+}): Promise<{ syncedCount: number; formsChecked: number }> {
+  if (!isMongoConfigured() || !ObjectId.isValid(params.workspaceId)) {
+    throw new CampaignAnalysisServiceError(
+      "no_connection",
+      "Connect MongoDB first before syncing Meta leads.",
+      400
+    );
+  }
+
+  const { socialConnections } = await getCollections();
+  const pageConn = await socialConnections.findOne({
+    workspaceId: new ObjectId(params.workspaceId),
+    platform: "facebook",
+    status: "connected",
+    externalAccountId: params.pageId.trim(),
+  });
+
+  if (!pageConn) {
+    throw new CampaignAnalysisServiceError(
+      "no_account",
+      "Connected Facebook Page not found in this workspace.",
+      400
+    );
+  }
+
+  const pageToken = decryptSecret(pageConn.encryptedAccessToken);
+  const camp = params.campaignId
+    ? await getCampaignById(params.workspaceId, params.campaignId)
+    : null;
+
+  const formsRes = await metaGraphFetch<{
+    data?: Array<{ id?: string; name?: string }>;
+  }>(`/${pageConn.externalAccountId}/leadgen_forms`, {
+    host: "facebook",
+    method: "GET",
+    query: { fields: "id,name", limit: 25 },
+    accessToken: pageToken,
+  }).catch(() => {
+    throw new CampaignAnalysisServiceError(
+      "missing_permission",
+      "Authorize leads_retrieval permission on your Meta App or Marketing Token to sync Meta Instant Form leads.",
+      403
+    );
+  });
+
+  const metaForms = formsRes.data ?? [];
+  const db = await getDb();
+  let syncedCount = 0;
+
+  for (const mf of metaForms) {
+    if (!mf.id) continue;
+    const leadsRes = await metaGraphFetch<{
+      data?: Array<{
+        id?: string;
+        created_time?: string;
+        field_data?: Array<{ name?: string; values?: string[] }>;
+      }>;
+    }>(`/${mf.id}/leads`, {
+      host: "facebook",
+      method: "GET",
+      query: { fields: "id,created_time,field_data", limit: 100 },
+      accessToken: pageToken,
+    }).catch(() => ({ data: [] }));
+
+    for (const rawLead of leadsRes.data ?? []) {
+      if (!rawLead.id) continue;
+      const exists = await db
+        .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
+        .findOne({
+          workspaceId: params.workspaceId,
+          externalLeadId: rawLead.id,
+        });
+      if (exists) continue;
+
+      const answers: Record<string, string> = {};
+      for (const fd of rawLead.field_data ?? []) {
+        if (fd.name && Array.isArray(fd.values) && fd.values[0]) {
+          answers[fd.name] = String(fd.values[0]);
+        }
+      }
+
+      const fullName =
+        answers.full_name ||
+        `${answers.first_name ?? ""} ${answers.last_name ?? ""}`.trim() ||
+        "Meta Lead";
+      const email = answers.email || "";
+      const phone = answers.phone_number || answers.phone || "";
+      const now = rawLead.created_time || new Date().toISOString();
+
+      const record: PaidLeadRecord = {
+        id: crypto.randomUUID(),
+        workspaceId: params.workspaceId,
+        ...(camp ? { campaignId: camp.id, campaignName: camp.name } : {}),
+        formId: mf.id,
+        formName: mf.name || `Meta Form ${mf.id}`,
+        channel: camp?.channel ?? "facebook",
+        source: "meta_leadgen",
+        externalLeadId: rawLead.id,
+        fullName,
+        email,
+        phone,
+        answers,
+        status: "new",
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await db.collection<StoredPaidLeadDoc>(LEADS_COLLECTION).insertOne({
+        ...record,
+      });
+      syncedCount += 1;
+    }
+  }
+
+  return { syncedCount, formsChecked: metaForms.length };
+}
+
+export async function getLocalCampaignLeadsSummary(
+  workspaceId: string,
+  campaignId: string
+): Promise<{
+  totalLeads: number;
+  dailyByDate: Map<string, number>;
+  forms: LeadFormRecord[];
+}> {
+  if (!isMongoConfigured()) {
+    return { totalLeads: 0, dailyByDate: new Map(), forms: [] };
+  }
+
+  const db = await getDb();
+  const [leads, forms] = await Promise.all([
+    db
+      .collection<StoredPaidLeadDoc>(LEADS_COLLECTION)
+      .find({ workspaceId, campaignId }, { projection: { createdAt: 1 } })
+      .toArray(),
+    listLeadForms(workspaceId, campaignId),
+  ]);
+
+  const dailyByDate = new Map<string, number>();
+  for (const l of leads) {
+    const day = (l.createdAt || "").slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      dailyByDate.set(day, (dailyByDate.get(day) ?? 0) + 1);
+    }
+  }
+
+  return {
+    totalLeads: leads.length,
+    dailyByDate,
+    forms,
+  };
+}
+
+export function mergeLocalLeadsIntoDailySeries(
+  baseDaily: PaidDailyMetricPoint[],
+  localDailyMap: Map<string, number>
+): PaidDailyMetricPoint[] {
+  const byDate = new Map<string, PaidDailyMetricPoint>();
+  for (const pt of baseDaily) {
+    byDate.set(pt.date, { ...pt });
+  }
+  for (const [date, count] of localDailyMap.entries()) {
+    const existing = byDate.get(date) ?? {
+      date,
+      spend: 0,
+      impressions: 0,
+      clicks: 0,
+      leads: 0,
+    };
+    existing.leads += count;
+    byDate.set(date, existing);
+  }
+  return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
