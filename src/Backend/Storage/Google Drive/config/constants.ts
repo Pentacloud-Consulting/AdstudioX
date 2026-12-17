@@ -57,6 +57,13 @@ export function getGoogleOAuthConfig(requestOrigin?: string): {
   clientSecret: string;
   redirectUri: string;
 } {
+  const envRedirect = process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() || "";
+  const isLocalEnvRedirect =
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(envRedirect);
+  const useEnvRedirect =
+    Boolean(envRedirect) &&
+    !(process.env.NODE_ENV === "production" && isLocalEnvRedirect);
+
   const dynamicRedirect =
     requestOrigin && /^https?:\/\//i.test(requestOrigin.trim())
       ? `${getPublicAppOrigin(requestOrigin)}/api/storage/google-drive/callback`
@@ -66,8 +73,8 @@ export function getGoogleOAuthConfig(requestOrigin?: string): {
     clientId: process.env.GOOGLE_OAUTH_CLIENT_ID?.trim() || "",
     clientSecret: process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim() || "",
     redirectUri:
+      (useEnvRedirect ? envRedirect : null) ||
       dynamicRedirect ||
-      process.env.GOOGLE_OAUTH_REDIRECT_URI?.trim() ||
       `${getPublicAppOrigin()}/api/storage/google-drive/callback`,
   };
 }

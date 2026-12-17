@@ -268,10 +268,13 @@ export async function handleGoogleOAuthCallback(params: {
   const avatarUrl = user?.photoLink || null;
   const googleAccountId = user?.permissionId || email;
 
-  // Ensure default root folder exists if none configured yet
+  // Ensure default root folder exists if none configured yet (reset if switching Google accounts)
   const existing = await findDriveConnectorByOrg(params.orgId);
-  let rootFolderId = existing?.rootFolderId ?? null;
-  let rootFolderName = existing?.rootFolderName ?? DEFAULT_ROOT_FOLDER_NAME;
+  const isSameGoogleAccount = existing?.googleAccountId === googleAccountId;
+  let rootFolderId = isSameGoogleAccount ? (existing?.rootFolderId ?? null) : null;
+  let rootFolderName = isSameGoogleAccount
+    ? (existing?.rootFolderName ?? DEFAULT_ROOT_FOLDER_NAME)
+    : DEFAULT_ROOT_FOLDER_NAME;
 
   if (!rootFolderId) {
     const searchRes = await drive.files.list(
