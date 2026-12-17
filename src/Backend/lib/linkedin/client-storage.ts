@@ -8,6 +8,25 @@ import {
   type PayloadKind,
   type WriteResult,
 } from "@/Backend/Storage/core";
+import { getAuthenticatedStorageOrg } from "@/Backend/Storage/shared/auth.middleware";
+
+/**
+ * The storage screens save a customer's storage connection under the signed-in
+ * user's storage org id (a slug of their company or email), not under the
+ * workspace id. Writes must use the same key, or the connection is never found.
+ * Falls back to the workspace id when there is no signed-in request (e.g. tests).
+ */
+export async function resolveClientStorageKey(
+  workspaceId: string
+): Promise<string> {
+  try {
+    const org = await getAuthenticatedStorageOrg();
+    if (org?.orgId) return org.orgId;
+  } catch {
+    // No request scope (cookies unavailable): use the workspace id.
+  }
+  return workspaceId;
+}
 
 export const SNAPSHOT_THROTTLE_TTL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -105,8 +124,9 @@ async function safeWriteToClientStorage(params: {
 
   const timestamp = new Date().toISOString();
   try {
+    const storageKey = await resolveClientStorageKey(params.workspaceId);
     const writeResult = await storageRouter.write(
-      params.workspaceId,
+      storageKey,
       params.kind,
       params.payload,
       {

@@ -43,7 +43,7 @@ export default function SentimentsFilters({
             Channel
           </span>
           <div className="inline-flex rounded-xl bg-white border border-orange-200 p-1 gap-1">
-            {(["all", "facebook", "instagram"] as const).map((ch) => (
+            {(["all", "facebook", "instagram", "linkedin"] as const).map((ch) => (
               <button
                 key={ch}
                 type="button"

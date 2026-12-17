@@ -27,6 +27,12 @@ import {
   fetchInstagramCampaignData,
   type GraphFetchFn,
 } from "./fetchers/instagram.fetcher";
+import {
+  getPageSentimentForClient,
+  type SentimentWindowDays,
+} from "@/Backend/lib/linkedin/sentiment";
+import { LinkedInCommunityError } from "@/Backend/lib/linkedin/community";
+import { linkedInStore } from "@/Backend/lib/linkedin/store";
 
 /**
  * Computes deterministic UTC bounds for a campaign date window:
@@ -217,14 +223,138 @@ export async function getCampaignAnalysis(
     return paidDto;
   }
 
-  // LinkedIn organic -> Community Management API approval notice (no external fetch)
+  // LinkedIn organic -> live Company Page post sentiment via Community Management API
   if (campaign.channel === "linkedin") {
-    return buildEmptyAnalysis(campaign, fromIso, toIso, {
-      organic: false,
-      paid: false,
-      reason:
-        "LinkedIn organic campaign analysis requires LinkedIn Community Management API approval and will be enabled in Phase 2.",
-    });
+    try {
+      const [liConn, liPages] = await Promise.all([
+        linkedInStore.getConnectionByWorkspace(workspaceId, "community"),
+        linkedInStore.getOrganizationPagesByWorkspace(workspaceId),
+      ]);
+      const targetPage =
+        liPages.find(
+          (p) =>
+            (campaign.targetAccountName && p.name === campaign.targetAccountName) ||
+            (campaign.targetAccountId && p.organizationId === campaign.targetAccountId)
+        ) ?? liPages[0];
+
+      if (!liConn || !targetPage) {
+        return buildEmptyAnalysis(campaign, fromIso, toIso, {
+          organic: false,
+          paid: false,
+          reason:
+            "Connect a LinkedIn Company Page in Social Integrations to analyze organic LinkedIn campaigns.",
+        });
+      }
+
+      const startMs = Date.parse(fromIso);
+      const endMs = Date.parse(toIso);
+      const spanDays =
+        Number.isFinite(startMs) && Number.isFinite(endMs)
+          ? Math.max(1, Math.ceil((endMs - startMs) / (24 * 60 * 60 * 1000)))
+          : 30;
+      const days: SentimentWindowDays =
+        spanDays <= 7 ? 7 : spanDays <= 30 ? 30 : 90;
+
+      const liResult = await getPageSentimentForClient({
+        workspaceId,
+        organizationId: targetPage.organizationId,
+        days,
+      });
+
+      const posts: CampaignPostSummary[] = liResult.posts.map((p) => ({
+        id: p.postUrn,
+        type: "post",
+        permalink: null,
+        publishedAt: p.createdAt ?? fromIso,
+        captionPreview: p.textPreview,
+        metrics: {
+          reach: null,
+          likes: p.totalReactions,
+          comments: p.total,
+          shares: null,
+          saves: null,
+          views: null,
+        },
+        sentiment: {
+          positive: p.positive,
+          neutral: p.neutral,
+          negative: p.negative,
+        },
+      }));
+
+      const dayMap = new Map<
+        string,
+        { positive: number; neutral: number; negative: number }
+      >();
+      for (const p of liResult.posts) {
+        const date = p.createdAt ? p.createdAt.slice(0, 10) : fromIso.slice(0, 10);
+        const cur = dayMap.get(date) ?? { positive: 0, neutral: 0, negative: 0 };
+        cur.positive += p.positive;
+        cur.neutral += p.neutral;
+        cur.negative += p.negative;
+        dayMap.set(date, cur);
+      }
+      const byDay = Array.from(dayMap.entries())
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, counts]) => ({ date, ...counts }));
+
+      const liAnalysis: CampaignAnalysis = {
+        campaign: {
+          id: campaign.id,
+          name: campaign.name,
+          channel: campaign.channel,
+          type: campaign.campaignType,
+          status: campaign.status,
+          startDate: campaign.startDate,
+          endDate: campaign.endDate,
+          accountName: targetPage.name ?? campaign.targetAccountName ?? null,
+        },
+        range: { from: fromIso, to: toIso },
+        fetchedAt: new Date().toISOString(),
+        truncated: liResult.postsInWindow > liResult.postsAnalyzed,
+        capabilities: { organic: true, paid: false },
+        kpis: {
+          reach: null,
+          impressions: null,
+          likes: liResult.totalReactions,
+          comments: liResult.total,
+          shares: null,
+          saves: null,
+          engagementRate: null,
+          postsCount: liResult.postsAnalyzed,
+        },
+        posts,
+        sentiment: {
+          positive: liResult.positive,
+          neutral: liResult.neutral,
+          negative: liResult.negative,
+          total: liResult.total,
+          byDay,
+          topPositive: [],
+          topNegative: [],
+          engine: "rule-based",
+        },
+      };
+
+      const liCacheKey = buildAnalysisCacheKey({
+        workspaceId,
+        campaignId: campaign.id,
+        from: fromIso.slice(0, 10),
+        to: toIso.slice(0, 10),
+      });
+      setCachedCampaignAnalysis(liCacheKey, liAnalysis);
+      return liAnalysis;
+    } catch (err) {
+      const reason =
+        err instanceof LinkedInCommunityError
+          ? err.message
+          : "Unable to fetch LinkedIn Page sentiment right now.";
+      return buildEmptyAnalysis(campaign, fromIso, toIso, {
+        organic: false,
+        paid: false,
+        reason,
+      });
+    }
   }
 
   const cacheKey = buildAnalysisCacheKey({

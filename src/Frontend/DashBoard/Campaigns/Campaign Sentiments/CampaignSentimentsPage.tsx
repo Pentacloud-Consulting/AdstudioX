@@ -80,7 +80,7 @@ export default function CampaignSentimentsPage({
             Campaign Sentiments
           </h1>
           <p className="text-sm text-stone-500">
-            Cross-campaign comment sentiment breakdown across Organic Facebook and Instagram campaigns.
+            Cross-campaign comment sentiment breakdown across Organic Facebook, Instagram, and LinkedIn.
           </p>
         </div>
 
@@ -129,12 +129,16 @@ export default function CampaignSentimentsPage({
           {data.byCampaign.length === 0 ? (
             <EmptyState
               title="No analyzed organic campaigns in this filter"
-              description="Create an Organic Facebook or Instagram campaign or adjust your channel/date filters above."
+              description="Create an Organic Facebook, Instagram, or LinkedIn campaign, connect a LinkedIn Page, or adjust your channel/date filters above."
             />
           ) : (
             <SentimentByCampaign
               rows={data.byCampaign}
-              onSelectCampaign={onSelectCampaign}
+              onSelectCampaign={(id) => {
+                if (!id.startsWith("linkedin-page:")) {
+                  onSelectCampaign(id);
+                }
+              }}
             />
           )}
 

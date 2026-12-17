@@ -9,6 +9,8 @@ import {
   type SentimentDayPoint,
   type TopCommentSnippet,
 } from "@/Backend/Campaigns/Campaign Analysis";
+import { getPageSentimentForClient } from "@/Backend/lib/linkedin/sentiment";
+import { linkedInStore } from "@/Backend/lib/linkedin/store";
 import type {
   SentimentByCampaignRow,
   SentimentByChannelRow,
@@ -22,7 +24,7 @@ const CONCURRENCY = 3;
 export async function getSentimentsOverview(
   workspaceId: string,
   filters?: {
-    channel?: "all" | "facebook" | "instagram";
+    channel?: "all" | "facebook" | "instagram" | "linkedin";
     from?: string;
     to?: string;
     campaignIds?: string[];
@@ -60,15 +62,6 @@ export async function getSentimentsOverview(
         campaignId: camp.id,
         name: camp.name,
         reason: "Paid campaign sentiment analysis comes in Phase 2.",
-      });
-      continue;
-    }
-    if (camp.channel === "linkedin") {
-      skipped.push({
-        campaignId: camp.id,
-        name: camp.name,
-        reason:
-          "LinkedIn organic sentiment requires Community Management API approval.",
       });
       continue;
     }
@@ -137,7 +130,10 @@ export async function getSentimentsOverview(
   let totalNeg = 0;
 
   const byCampaign: SentimentByCampaignRow[] = [];
-  const channelMap = new Map<"facebook" | "instagram", SentimentByChannelRow>([
+  const channelMap = new Map<
+    "facebook" | "instagram" | "linkedin",
+    SentimentByChannelRow
+  >([
     [
       "facebook",
       { channel: "facebook", positive: 0, neutral: 0, negative: 0, total: 0 },
@@ -145,6 +141,10 @@ export async function getSentimentsOverview(
     [
       "instagram",
       { channel: "instagram", positive: 0, neutral: 0, negative: 0, total: 0 },
+    ],
+    [
+      "linkedin",
+      { channel: "linkedin", positive: 0, neutral: 0, negative: 0, total: 0 },
     ],
   ]);
   const byDayMap = new Map<string, SentimentDayPoint>();
@@ -169,7 +169,8 @@ export async function getSentimentsOverview(
 
     if (
       item.campaign.channel === "facebook" ||
-      item.campaign.channel === "instagram"
+      item.campaign.channel === "instagram" ||
+      item.campaign.channel === "linkedin"
     ) {
       const chRow = channelMap.get(item.campaign.channel)!;
       chRow.positive += s.positive;
@@ -196,6 +197,67 @@ export async function getSentimentsOverview(
     }
     for (const tn of s.topNegative) {
       if (topNegative.length < 6) topNegative.push(tn);
+    }
+  }
+
+  // Include connected LinkedIn Page sentiment even when no LinkedIn organic campaign exists yet
+  const shouldIncludeLinkedInPage =
+    (!filters?.channel ||
+      filters.channel === "all" ||
+      filters.channel === "linkedin") &&
+    !idSet &&
+    !analyses.some((a) => a.campaign.channel === "linkedin");
+
+  if (shouldIncludeLinkedInPage) {
+    try {
+      const [commConn, pages] = await Promise.all([
+        linkedInStore.getConnectionByWorkspace(workspaceId, "community"),
+        linkedInStore.getOrganizationPagesByWorkspace(workspaceId),
+      ]);
+      if (commConn?.status === "connected" && pages.length > 0) {
+        const liPage = pages[0];
+        const liSent = await getPageSentimentForClient({
+          workspaceId,
+          organizationId: liPage.organizationId,
+          days: 30,
+        });
+        totalPos += liSent.positive;
+        totalNeu += liSent.neutral;
+        totalNeg += liSent.negative;
+
+        const liCh = channelMap.get("linkedin")!;
+        liCh.positive += liSent.positive;
+        liCh.neutral += liSent.neutral;
+        liCh.negative += liSent.negative;
+        liCh.total += liSent.total;
+
+        byCampaign.push({
+          campaignId: `linkedin-page:${liPage.organizationId}`,
+          name: `${liPage.name} (LinkedIn Page)`,
+          channel: "linkedin",
+          positive: liSent.positive,
+          neutral: liSent.neutral,
+          negative: liSent.negative,
+          total: liSent.total,
+        });
+
+        for (const p of liSent.posts) {
+          const day = (p.createdAt || "").slice(0, 10);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+          const existing = byDayMap.get(day) ?? {
+            date: day,
+            positive: 0,
+            neutral: 0,
+            negative: 0,
+          };
+          existing.positive += p.positive;
+          existing.neutral += p.neutral;
+          existing.negative += p.negative;
+          byDayMap.set(day, existing);
+        }
+      }
+    } catch {
+      // Best-effort: keep Meta campaign sentiments intact if LinkedIn Page fetch fails
     }
   }
 

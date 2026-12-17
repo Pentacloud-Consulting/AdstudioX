@@ -14,7 +14,9 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const channelRaw = url.searchParams.get("channel") || "all";
     const channel =
-      channelRaw === "facebook" || channelRaw === "instagram"
+      channelRaw === "facebook" ||
+      channelRaw === "instagram" ||
+      channelRaw === "linkedin"
         ? channelRaw
         : "all";
     const from = url.searchParams.get("from")?.trim() || undefined;

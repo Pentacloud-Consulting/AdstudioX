@@ -15,7 +15,7 @@ export interface SentimentByCampaignRow {
 }
 
 export interface SentimentByChannelRow {
-  channel: "facebook" | "instagram";
+  channel: "facebook" | "instagram" | "linkedin";
   positive: number;
   neutral: number;
   negative: number;
@@ -44,7 +44,7 @@ export interface SentimentsOverviewDto {
 }
 
 export interface SentimentsFilterState {
-  channel: "all" | "facebook" | "instagram";
+  channel: "all" | "facebook" | "instagram" | "linkedin";
   from: string;
   to: string;
   campaignIds: string[];

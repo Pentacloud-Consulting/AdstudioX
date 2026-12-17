@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { getAdAccountAnalyticsForClient } from "../lib/linkedin/analytics";
+import { resolveClientStorageKey } from "../lib/linkedin/client-storage";
 import { storageRouter } from "../Storage/core";
 
 export interface ExportLinkedInReportParams {
@@ -31,7 +32,7 @@ export async function exportLinkedInReportToStorage(
     workspaceId: params.workspaceId,
   };
   const writeResult = await storageRouter.write(
-    params.workspaceId,
+    await resolveClientStorageKey(params.workspaceId),
     "report",
     report,
     {

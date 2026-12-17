@@ -9,6 +9,14 @@ const storageWrites: Array<{
   meta: Record<string, unknown>;
 }> = [];
 let forceStorageFailure: Error | null = null;
+let signedInStorageOrg: string | null = null;
+
+vi.mock("@/Backend/Storage/shared/auth.middleware", () => ({
+  getAuthenticatedStorageOrg: async () =>
+    signedInStorageOrg
+      ? { orgId: signedInStorageOrg, email: "a@example.com", name: "A" }
+      : null,
+}));
 
 const throttleDocs: Array<{
   snapshotKey: string;
@@ -100,6 +108,22 @@ describe("LinkedIn Phase 2 client-storage persistence", () => {
     storageWrites.length = 0;
     throttleDocs.length = 0;
     forceStorageFailure = null;
+    signedInStorageOrg = null;
+  });
+
+  it("writes to the storage connection saved by the storage screens (the signed-in storage org)", async () => {
+    signedInStorageOrg = "acme-co";
+    const res = await persistLinkedInPostToClientStorage({
+      workspaceId: wsA,
+      userId: "user-a",
+      postUrn: "urn:li:share:777",
+      organizationId: "999",
+      commentary: "hello",
+      asDraft: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(storageWrites).toHaveLength(1);
+    expect(storageWrites[0].workspaceId).toBe("acme-co");
   });
 
   it("writes posts, analytics snapshots, and engagement counts to the exact workspace storage", async () => {
