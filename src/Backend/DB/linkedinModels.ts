@@ -1,5 +1,5 @@
 import { Collection, Db, ObjectId } from "mongodb";
-import { getDb } from "@/Backend/DB/mongodb";
+import { getPlatformDb } from "@/Backend/DB/mongodb";
 import type { LinkedInAppKey } from "@/Backend/lib/linkedin/config";
 
 export type LinkedInConnectionStatus =
@@ -171,7 +171,8 @@ export interface LinkedInCollections {
  * Returns typed MongoDB collections for LinkedIn with lazy index creation.
  */
 export async function getLinkedInCollections(): Promise<LinkedInCollections> {
-  const db = await getDb();
+  // Always AdStudioX's own database, even when a customer connects their own MongoDB.
+  const db = await getPlatformDb();
   await ensureLinkedInIndexes(db);
   return {
     linkedinConnections: db.collection<LinkedInConnectionDoc>("linkedin_connections"),

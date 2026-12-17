@@ -1,6 +1,9 @@
 import crypto from "crypto";
 import type { Db } from "mongodb";
-import { getDb, isMongoConfigured } from "@/Backend/DB/mongodb";
+import {
+  getPlatformDb as getDb,
+  isPlatformMongoConfigured as isMongoConfigured,
+} from "@/Backend/DB/mongodb";
 import { safeLog } from "@/Backend/Security/logger";
 import {
   StorageError,

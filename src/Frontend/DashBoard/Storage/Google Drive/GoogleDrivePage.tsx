@@ -5,6 +5,7 @@ import FontStyle from "@/Frontend/Components/Font Style";
 import { useDriveConnector } from "./hooks/useDriveConnector";
 import { ConnectorHeader } from "./sections/ConnectorHeader";
 import { AccountConnectCard } from "./sections/AccountConnectCard";
+import { OAuthSetupGuide } from "./sections/OAuthSetupGuide";
 import { FolderSettings } from "./sections/FolderSettings";
 import { ConnectionActions } from "./sections/ConnectionActions";
 import { VaultTelemetry } from "./sections/VaultTelemetry";
@@ -141,6 +142,8 @@ export function GoogleDrivePage({ onBack }: GoogleDrivePageProps): React.ReactEl
           void handleConnectGoogle();
         }}
       />
+
+      <OAuthSetupGuide />
 
       <VaultTelemetry connector={connector} status={status} />
 

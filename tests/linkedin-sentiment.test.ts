@@ -17,9 +17,8 @@ const throttleDocs: Array<{
   createdAt: Date;
 }> = [];
 
-vi.mock("@/Backend/DB/mongodb", () => ({
-  isMongoConfigured: () => true,
-  getDb: async () => ({
+vi.mock("@/Backend/DB/mongodb", () => {
+  const getTestDb = async () => ({
     databaseName: "test_sentiment_db",
     collection: () => ({
       createIndex: async () => "ok",
@@ -54,8 +53,14 @@ vi.mock("@/Backend/DB/mongodb", () => ({
         return { insertedId: new ObjectId() };
       },
     }),
-  }),
-}));
+  });
+  return {
+    isMongoConfigured: () => true,
+    isPlatformMongoConfigured: () => true,
+    getDb: getTestDb,
+    getPlatformDb: getTestDb,
+  };
+});
 
 vi.mock("@/Backend/Storage/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/Backend/Storage/core")>();

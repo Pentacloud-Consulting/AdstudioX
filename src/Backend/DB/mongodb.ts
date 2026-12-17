@@ -74,6 +74,30 @@ export async function getMongoClient(): Promise<MongoClient> {
     throw new DatabaseConfigurationError();
   }
 
+  return getClientForUri(uri);
+}
+
+/** True when AdStudioX's own database (MONGODB_URI) is set. */
+export function isPlatformMongoConfigured(): boolean {
+  return Boolean(getMongoConfig().uri);
+}
+
+/**
+ * AdStudioX's own database (MONGODB_URI / MONGODB_DB_NAME). Unlike getDb(), this
+ * never switches to a customer's BYOS MongoDB connector. Use it for platform
+ * data that must stay with us: connections, OAuth keys, audit logs, counters.
+ * Customer content goes to their storage through the Storage router instead.
+ */
+export async function getPlatformDb(): Promise<Db> {
+  const { uri, dbName } = getMongoConfig();
+  if (!uri) {
+    throw new DatabaseConfigurationError("MONGODB_URI is not configured.");
+  }
+  const client = await getClientForUri(uri);
+  return client.db(dbName);
+}
+
+async function getClientForUri(uri: string): Promise<MongoClient> {
   const cache = getCache();
   if (!cache.clientsByUri) {
     cache.clientsByUri = new Map<string, Promise<MongoClient>>();
