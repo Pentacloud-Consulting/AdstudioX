@@ -12,6 +12,11 @@ import {
 } from "@/Backend/DB/clientByosDb";
 import { getCollections, MediaAssetDoc } from "@/Backend/DB/models";
 import { signMediaAccess, verifyMediaAccess } from "@/Backend/Security/crypto";
+import {
+  getDriveAssetAsMediaDoc,
+  listAllConnectedDriveOrgs,
+  readDriveBinaryByFileId,
+} from "@/Backend/Storage/Google Drive";
 
 export const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const MAX_INSTAGRAM_IMAGE_BYTES = 8 * 1024 * 1024; // 8 MB (Meta IG limit)
@@ -335,6 +340,14 @@ export async function readMediaAssetBytes(
   asset: MediaAssetDoc,
   options?: { workspaceId?: string; byosDb?: Db | null }
 ): Promise<Buffer> {
+  if (asset.storageKey.startsWith("gdrive:")) {
+    const [, orgId, driveFileId] = asset.storageKey.split(":");
+    if (orgId && driveFileId) {
+      const driveBuf = await readDriveBinaryByFileId(orgId, driveFileId);
+      if (driveBuf) return driveBuf;
+    }
+  }
+
   const safeKey = path.basename(asset.storageKey);
   const fullPath = path.join(getMediaStorageDir(), safeKey);
   try {
@@ -497,9 +510,20 @@ export async function resolveSignedMediaAsset(
   const byosDb = await findActiveClientByosDbByCollectionMatch("media_assets", {
     _id: new ObjectId(assetId),
   }).catch(() => null);
-  if (!byosDb) return null;
-  return byosDb
-    .collection<MediaAssetDoc>("media_assets")
-    .findOne({ _id: new ObjectId(assetId) });
+  if (byosDb) {
+    const doc = await byosDb
+      .collection<MediaAssetDoc>("media_assets")
+      .findOne({ _id: new ObjectId(assetId) });
+    if (doc) return doc;
+  }
+
+  const driveOrgs = await listAllConnectedDriveOrgs().catch(() => []);
+  for (const orgId of driveOrgs) {
+    const driveDoc = await getDriveAssetAsMediaDoc(orgId, assetId).catch(
+      () => null
+    );
+    if (driveDoc) return driveDoc;
+  }
+  return null;
 }
 

@@ -1,10 +1,16 @@
 import crypto from "crypto";
 import type { ObjectId } from "mongodb";
 import {
+  ClientByosStorageRequiredError,
   getClientByosDbContext,
-  requireClientByosDbContext,
 } from "@/Backend/DB/clientByosDb";
 import { storageRouter } from "@/Backend/Storage/core";
+import {
+  deleteDriveRecordById,
+  listDriveJsonRecords,
+  resolveConnectedDriveOrg,
+  saveDriveJsonRecord,
+} from "@/Backend/Storage/Google Drive";
 import {
   CHANNEL_ASPECT_PRESETS,
   type CreateTemplateInput,
@@ -30,31 +36,61 @@ export async function listTemplates(params: {
     workspaceId: params.workspaceId,
     workspaceSlug: params.workspaceSlug,
   });
-  if (!byos) return [];
+  if (byos) {
+    const filter: Record<string, unknown> = {
+      workspaceId: { $in: byos.acceptedWorkspaceIds },
+    };
+    if (params.channel && params.channel !== "all") {
+      filter.channel = params.channel;
+    }
 
-  const filter: Record<string, unknown> = {
-    workspaceId: { $in: byos.acceptedWorkspaceIds },
-  };
-  if (params.channel && params.channel !== "all") {
-    filter.channel = params.channel;
+    return byos.db
+      .collection<StoredTemplateDoc>(COLLECTION_NAME)
+      .find(filter, { projection: { _id: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .toArray();
   }
 
-  return byos.db
-    .collection<StoredTemplateDoc>(COLLECTION_NAME)
-    .find(filter, { projection: { _id: 0 } })
-    .sort({ createdAt: -1 })
-    .limit(100)
-    .toArray();
+  const driveOrgId = await resolveConnectedDriveOrg({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
+  if (!driveOrgId) return [];
+
+  const driveRows = await listDriveJsonRecords<CreativeTemplateRecord>(
+    driveOrgId,
+    "templates"
+  ).catch(() => []);
+  return driveRows.filter((row) =>
+    params.channel && params.channel !== "all"
+      ? row.channel === params.channel
+      : true
+  );
 }
 
 export async function createTemplate(
   input: CreateTemplateInput & { workspaceSlug?: string }
 ): Promise<CreativeTemplateRecord> {
-  const byos = await requireClientByosDbContext({
-    storageOrgId: input.storageOrgId,
-    workspaceId: input.workspaceId,
-    workspaceSlug: input.workspaceSlug,
-  });
+  const [byos, driveOrgId] = await Promise.all([
+    getClientByosDbContext({
+      storageOrgId: input.storageOrgId,
+      workspaceId: input.workspaceId,
+      workspaceSlug: input.workspaceSlug,
+    }),
+    resolveConnectedDriveOrg({
+      storageOrgId: input.storageOrgId,
+      workspaceId: input.workspaceId,
+      workspaceSlug: input.workspaceSlug,
+    }),
+  ]);
+
+  if (!byos && !driveOrgId) {
+    throw new ClientByosStorageRequiredError(
+      "No BYOS storage connected. Connect MongoDB or Google Drive under Storage first."
+    );
+  }
 
   const preset =
     CHANNEL_ASPECT_PRESETS.find((p) => p.id === input.presetId) ??
@@ -77,9 +113,17 @@ export async function createTemplate(
     updatedAt: now,
   };
 
-  await byos.db
-    .collection<StoredTemplateDoc>(COLLECTION_NAME)
-    .insertOne({ ...record });
+  if (byos) {
+    await byos.db
+      .collection<StoredTemplateDoc>(COLLECTION_NAME)
+      .insertOne({ ...record });
+  }
+
+  if (driveOrgId) {
+    await saveDriveJsonRecord(driveOrgId, "templates", record.id, {
+      ...record,
+    });
+  }
 
   await storageRouter
     .write(
@@ -102,18 +146,44 @@ export async function deleteTemplate(params: {
   storageOrgId?: string;
   workspaceSlug?: string;
 }): Promise<boolean> {
-  const byos = await requireClientByosDbContext({
-    storageOrgId: params.storageOrgId,
-    workspaceId: params.workspaceId,
-    workspaceSlug: params.workspaceSlug,
-  });
+  const [byos, driveOrgId] = await Promise.all([
+    getClientByosDbContext({
+      storageOrgId: params.storageOrgId,
+      workspaceId: params.workspaceId,
+      workspaceSlug: params.workspaceSlug,
+    }),
+    resolveConnectedDriveOrg({
+      storageOrgId: params.storageOrgId,
+      workspaceId: params.workspaceId,
+      workspaceSlug: params.workspaceSlug,
+    }),
+  ]);
 
-  const result = await byos.db
-    .collection<StoredTemplateDoc>(COLLECTION_NAME)
-    .deleteOne({
-      workspaceId: { $in: byos.acceptedWorkspaceIds },
-      id: params.templateId,
-    });
+  if (!byos && !driveOrgId) {
+    throw new ClientByosStorageRequiredError(
+      "No BYOS storage connected. Connect MongoDB or Google Drive under Storage first."
+    );
+  }
 
-  return result.deletedCount > 0;
+  let deleted = false;
+  if (byos) {
+    const result = await byos.db
+      .collection<StoredTemplateDoc>(COLLECTION_NAME)
+      .deleteOne({
+        workspaceId: { $in: byos.acceptedWorkspaceIds },
+        id: params.templateId,
+      });
+    deleted = result.deletedCount > 0;
+  }
+
+  if (driveOrgId) {
+    const driveDeleted = await deleteDriveRecordById(
+      driveOrgId,
+      "templates",
+      params.templateId
+    ).catch(() => false);
+    deleted = deleted || driveDeleted;
+  }
+
+  return deleted;
 }

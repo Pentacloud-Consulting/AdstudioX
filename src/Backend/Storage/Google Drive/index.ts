@@ -10,6 +10,7 @@ export * from "./services/folder.service";
 export * from "./services/drive.service";
 export * from "./services/writer.service";
 export * from "./services/health.service";
+export * from "./services/appData.service";
 export * from "./controllers/authUrl.controller";
 export * from "./controllers/callback.controller";
 export * from "./controllers/test.controller";

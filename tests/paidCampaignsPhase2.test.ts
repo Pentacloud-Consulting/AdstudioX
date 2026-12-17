@@ -379,7 +379,7 @@ describe("Phase 2 Paid Ads Backend", () => {
         startDate: "2026-12-16",
         endDate: "2026-12-20",
       })
-    ).rejects.toThrow(/MongoDB storage is disconnected/i);
+    ).rejects.toThrow(/No BYOS storage connected|MongoDB storage is disconnected/i);
 
     await expect(
       createTemplate({
@@ -392,7 +392,7 @@ describe("Phase 2 Paid Ads Backend", () => {
         bodyCopy: "",
         ctaLabel: "Learn More",
       })
-    ).rejects.toThrow(/MongoDB storage is disconnected/i);
+    ).rejects.toThrow(/No BYOS storage connected|MongoDB storage is disconnected/i);
   });
 });
 

@@ -1,12 +1,19 @@
 import crypto from "crypto";
 import { ObjectId } from "mongodb";
 import {
+  ClientByosStorageRequiredError,
   getClientByosDbContext,
-  requireClientByosDbContext,
 } from "@/Backend/DB/clientByosDb";
 import { getCollections } from "@/Backend/DB/models";
 import { isMongoConfigured } from "@/Backend/DB/mongodb";
 import { storageRouter } from "@/Backend/Storage/core";
+import {
+  deleteDriveRecordById,
+  getDriveJsonRecord,
+  listDriveJsonRecords,
+  resolveConnectedDriveOrg,
+  saveDriveJsonRecord,
+} from "@/Backend/Storage/Google Drive";
 import { linkedInStore } from "@/Backend/lib/linkedin/store";
 import type {
   CampaignChannel,
@@ -90,24 +97,46 @@ export async function listCampaigns(params: {
     workspaceId: params.workspaceId,
     workspaceSlug: params.workspaceSlug,
   });
-  if (!byos) return [];
 
-  const filter: Record<string, unknown> = {
-    workspaceId: { $in: byos.acceptedWorkspaceIds },
-  };
-  if (params.channel && params.channel !== "all") {
-    filter.channel = params.channel;
-  }
-  if (params.status && params.status !== "all") {
-    filter.status = params.status;
+  if (byos) {
+    const filter: Record<string, unknown> = {
+      workspaceId: { $in: byos.acceptedWorkspaceIds },
+    };
+    if (params.channel && params.channel !== "all") {
+      filter.channel = params.channel;
+    }
+    if (params.status && params.status !== "all") {
+      filter.status = params.status;
+    }
+
+    return byos.db
+      .collection<StoredCampaignDoc>(COLLECTION_NAME)
+      .find(filter, { projection: { _id: 0 } })
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .toArray();
   }
 
-  return byos.db
-    .collection<StoredCampaignDoc>(COLLECTION_NAME)
-    .find(filter, { projection: { _id: 0 } })
-    .sort({ createdAt: -1 })
-    .limit(200)
-    .toArray();
+  const driveOrgId = await resolveConnectedDriveOrg({
+    storageOrgId: params.storageOrgId,
+    workspaceId: params.workspaceId,
+    workspaceSlug: params.workspaceSlug,
+  });
+  if (!driveOrgId) return [];
+
+  const driveRows = await listDriveJsonRecords<CampaignRecord>(
+    driveOrgId,
+    "campaigns"
+  ).catch(() => []);
+  return driveRows.filter((row) => {
+    if (params.channel && params.channel !== "all" && row.channel !== params.channel) {
+      return false;
+    }
+    if (params.status && params.status !== "all" && row.status !== params.status) {
+      return false;
+    }
+    return true;
+  });
 }
 
 export async function getCampaignById(
@@ -120,25 +149,50 @@ export async function getCampaignById(
     workspaceId,
     workspaceSlug: options?.workspaceSlug,
   });
-  if (!byos) return null;
+  if (byos) {
+    const doc = await byos.db
+      .collection<StoredCampaignDoc>(COLLECTION_NAME)
+      .findOne(
+        { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: campaignId },
+        { projection: { _id: 0 } }
+      );
+    if (doc) return doc;
+  }
 
-  const doc = await byos.db
-    .collection<StoredCampaignDoc>(COLLECTION_NAME)
-    .findOne(
-      { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: campaignId },
-      { projection: { _id: 0 } }
-    );
-  return doc ?? null;
+  const driveOrgId = await resolveConnectedDriveOrg({
+    storageOrgId: options?.storageOrgId,
+    workspaceId,
+    workspaceSlug: options?.workspaceSlug,
+  });
+  if (!driveOrgId) return null;
+  return getDriveJsonRecord<CampaignRecord>(
+    driveOrgId,
+    "campaigns",
+    campaignId
+  ).catch(() => null);
 }
 
 export async function createCampaign(
   input: CreateCampaignInput & { workspaceSlug?: string }
 ): Promise<CampaignRecord> {
-  const byos = await requireClientByosDbContext({
-    storageOrgId: input.storageOrgId,
-    workspaceId: input.workspaceId,
-    workspaceSlug: input.workspaceSlug,
-  });
+  const [byos, driveOrgId] = await Promise.all([
+    getClientByosDbContext({
+      storageOrgId: input.storageOrgId,
+      workspaceId: input.workspaceId,
+      workspaceSlug: input.workspaceSlug,
+    }),
+    resolveConnectedDriveOrg({
+      storageOrgId: input.storageOrgId,
+      workspaceId: input.workspaceId,
+      workspaceSlug: input.workspaceSlug,
+    }),
+  ]);
+
+  if (!byos && !driveOrgId) {
+    throw new ClientByosStorageRequiredError(
+      "No BYOS storage connected. Connect MongoDB or Google Drive under Storage first."
+    );
+  }
 
   const now = new Date().toISOString();
   const record: CampaignRecord = {
@@ -172,9 +226,17 @@ export async function createCampaign(
     updatedAt: now,
   };
 
-  await byos.db
-    .collection<StoredCampaignDoc>(COLLECTION_NAME)
-    .insertOne({ ...record });
+  if (byos) {
+    await byos.db
+      .collection<StoredCampaignDoc>(COLLECTION_NAME)
+      .insertOne({ ...record });
+  }
+
+  if (driveOrgId) {
+    await saveDriveJsonRecord(driveOrgId, "campaigns", record.id, {
+      ...record,
+    });
+  }
 
   await storageRouter
     .write(
@@ -213,12 +275,19 @@ export async function updateCampaign(
     workspaceSlug?: string;
   }
 ): Promise<CampaignRecord | null> {
-  const byos = await getClientByosDbContext({
-    storageOrgId: input.storageOrgId,
-    workspaceId: input.workspaceId,
-    workspaceSlug: input.workspaceSlug,
-  });
-  if (!byos) return null;
+  const [byos, driveOrgId] = await Promise.all([
+    getClientByosDbContext({
+      storageOrgId: input.storageOrgId,
+      workspaceId: input.workspaceId,
+      workspaceSlug: input.workspaceSlug,
+    }),
+    resolveConnectedDriveOrg({
+      storageOrgId: input.storageOrgId,
+      workspaceId: input.workspaceId,
+      workspaceSlug: input.workspaceSlug,
+    }),
+  ]);
+  if (!byos && !driveOrgId) return null;
 
   const setFields: Partial<StoredCampaignDoc> = {
     updatedAt: new Date().toISOString(),
@@ -266,15 +335,38 @@ export async function updateCampaign(
   if (input.remoteAdId !== undefined) setFields.remoteAdId = input.remoteAdId;
   if (input.remoteStatus !== undefined) setFields.remoteStatus = input.remoteStatus;
 
-  const res = await byos.db
-    .collection<StoredCampaignDoc>(COLLECTION_NAME)
-    .findOneAndUpdate(
-      { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: input.campaignId },
-      { $set: setFields },
-      { returnDocument: "after", projection: { _id: 0 } }
-    );
+  let updated: CampaignRecord | null = null;
+  if (byos) {
+    updated = await byos.db
+      .collection<StoredCampaignDoc>(COLLECTION_NAME)
+      .findOneAndUpdate(
+        { workspaceId: { $in: byos.acceptedWorkspaceIds }, id: input.campaignId },
+        { $set: setFields },
+        { returnDocument: "after", projection: { _id: 0 } }
+      );
+  }
 
-  return res ?? null;
+  if (driveOrgId) {
+    const existingDrive =
+      updated ??
+      (await getDriveJsonRecord<CampaignRecord>(
+        driveOrgId,
+        "campaigns",
+        input.campaignId
+      ).catch(() => null));
+    if (existingDrive) {
+      const merged: CampaignRecord = {
+        ...existingDrive,
+        ...setFields,
+      };
+      await saveDriveJsonRecord(driveOrgId, "campaigns", merged.id, {
+        ...merged,
+      }).catch(() => {});
+      if (!updated) updated = merged;
+    }
+  }
+
+  return updated;
 }
 
 export async function deleteCampaign(params: {
@@ -283,20 +375,40 @@ export async function deleteCampaign(params: {
   storageOrgId?: string;
   workspaceSlug?: string;
 }): Promise<boolean> {
-  const byos = await getClientByosDbContext({
-    storageOrgId: params.storageOrgId,
-    workspaceId: params.workspaceId,
-    workspaceSlug: params.workspaceSlug,
-  });
-  if (!byos) return false;
+  const [byos, driveOrgId] = await Promise.all([
+    getClientByosDbContext({
+      storageOrgId: params.storageOrgId,
+      workspaceId: params.workspaceId,
+      workspaceSlug: params.workspaceSlug,
+    }),
+    resolveConnectedDriveOrg({
+      storageOrgId: params.storageOrgId,
+      workspaceId: params.workspaceId,
+      workspaceSlug: params.workspaceSlug,
+    }),
+  ]);
+  if (!byos && !driveOrgId) return false;
 
-  const result = await byos.db
-    .collection<StoredCampaignDoc>(COLLECTION_NAME)
-    .deleteOne({
-      workspaceId: { $in: byos.acceptedWorkspaceIds },
-      id: params.campaignId,
-    });
+  let deleted = false;
+  if (byos) {
+    const result = await byos.db
+      .collection<StoredCampaignDoc>(COLLECTION_NAME)
+      .deleteOne({
+        workspaceId: { $in: byos.acceptedWorkspaceIds },
+        id: params.campaignId,
+      });
+    deleted = result.deletedCount > 0;
+  }
 
-  return result.deletedCount > 0;
+  if (driveOrgId) {
+    const driveDeleted = await deleteDriveRecordById(
+      driveOrgId,
+      "campaigns",
+      params.campaignId
+    ).catch(() => false);
+    deleted = deleted || driveDeleted;
+  }
+
+  return deleted;
 }
 
