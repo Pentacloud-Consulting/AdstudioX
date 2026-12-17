@@ -142,6 +142,7 @@ export interface MediaAssetDoc {
   workspaceId: ObjectId;
   uploadedByUserId: ObjectId;
   storageKey: string;
+  gridfsFileId?: string;
   originalName: string;
   mimeType: string;
   sizeBytes: number;

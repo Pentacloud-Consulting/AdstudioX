@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { Collection, ObjectId } from "mongodb";
+import { Collection, Db, GridFSBucket, ObjectId } from "mongodb";
 import {
   getMediaStorageDir,
   getPublicAppOrigin,
@@ -140,6 +140,7 @@ export async function saveUploadedMediaFile(params: {
   aspectRatio?: number;
   inAssetsLibrary?: boolean;
   targetCollection?: Collection<MediaAssetDoc>;
+  targetDb?: Db;
 }): Promise<SanitizedMediaAsset> {
   const originalName = params.file.name || "upload";
   const ext = path.extname(originalName).toLowerCase();
@@ -180,10 +181,33 @@ export async function saveUploadedMediaFile(params: {
 
   const safeExt = format.extensions[0];
   const storageKey = `${crypto.randomUUID()}${safeExt}`;
-  const dir = getMediaStorageDir();
-  await fs.mkdir(dir, { recursive: true });
-  const destPath = path.join(dir, storageKey);
-  await fs.writeFile(destPath, buffer);
+  try {
+    const dir = getMediaStorageDir();
+    await fs.mkdir(dir, { recursive: true });
+    const destPath = path.join(dir, storageKey);
+    await fs.writeFile(destPath, buffer);
+  } catch {
+    // Allow GridFS-only environments (e.g., read-only serverless disk)
+  }
+
+  let gridfsFileId: string | undefined;
+  if (params.targetDb) {
+    const bucket = new GridFSBucket(params.targetDb, {
+      bucketName: "media_files",
+    });
+    gridfsFileId = await new Promise<string>((resolve, reject) => {
+      const uploadStream = bucket.openUploadStream(storageKey, {
+        metadata: {
+          originalName: path.basename(originalName).slice(0, 180),
+          mimeType: format.mimeType,
+          workspaceId: params.workspaceId,
+        },
+      });
+      uploadStream.on("error", reject);
+      uploadStream.on("finish", () => resolve(uploadStream.id.toHexString()));
+      uploadStream.end(buffer);
+    });
+  }
 
   const validWidth =
     typeof params.width === "number" && Number.isFinite(params.width) && params.width > 0
@@ -209,6 +233,7 @@ export async function saveUploadedMediaFile(params: {
     workspaceId: new ObjectId(params.workspaceId),
     uploadedByUserId: new ObjectId(params.userId),
     storageKey,
+    ...(gridfsFileId ? { gridfsFileId } : {}),
     originalName: path.basename(originalName).slice(0, 180),
     mimeType: format.mimeType,
     sizeBytes: buffer.length,
@@ -276,12 +301,103 @@ export async function getWorkspaceMediaAssets(
   return ordered;
 }
 
+async function readFromGridFsBucket(
+  db: Db,
+  opts: { gridfsFileId?: string; storageKey: string }
+): Promise<Buffer | null> {
+  const bucket = new GridFSBucket(db, { bucketName: "media_files" });
+  let targetId: ObjectId | null =
+    opts.gridfsFileId && ObjectId.isValid(opts.gridfsFileId)
+      ? new ObjectId(opts.gridfsFileId)
+      : null;
+
+  if (!targetId) {
+    const fileDoc = await db
+      .collection<{ _id: ObjectId }>("media_files.files")
+      .findOne({ filename: path.basename(opts.storageKey) }, { projection: { _id: 1 } });
+    if (fileDoc?._id) {
+      targetId = fileDoc._id;
+    }
+  }
+
+  if (!targetId) return null;
+
+  return new Promise<Buffer | null>((resolve) => {
+    const chunks: Buffer[] = [];
+    const stream = bucket.openDownloadStream(targetId!);
+    stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+    stream.on("error", () => resolve(null));
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+  }).catch(() => null);
+}
+
+export async function readMediaAssetBytes(
+  asset: MediaAssetDoc,
+  options?: { workspaceId?: string; byosDb?: Db | null }
+): Promise<Buffer> {
+  const safeKey = path.basename(asset.storageKey);
+  const fullPath = path.join(getMediaStorageDir(), safeKey);
+  try {
+    return await fs.readFile(fullPath);
+  } catch {
+    // Fall back to client BYOS MongoDB GridFS
+  }
+
+  let db = options?.byosDb ?? null;
+  if (!db && options?.workspaceId) {
+    const byos = await getClientByosDbContext({
+      workspaceId: options.workspaceId,
+    }).catch(() => null);
+    db = byos?.db ?? null;
+  }
+  if (!db && asset._id) {
+    db = await findActiveClientByosDbByCollectionMatch("media_assets", {
+      _id: asset._id,
+    }).catch(() => null);
+  }
+
+  if (db) {
+    const buf = await readFromGridFsBucket(db, {
+      gridfsFileId: asset.gridfsFileId,
+      storageKey: safeKey,
+    });
+    if (buf) return buf;
+  }
+
+  throw new Error(`Media file "${safeKey}" is unavailable on disk or MongoDB.`);
+}
+
 export async function readMediaFileBuffer(
-  storageKey: string
+  storageKey: string,
+  options?: { workspaceId?: string; byosDb?: Db | null }
 ): Promise<Buffer> {
   const safeKey = path.basename(storageKey);
   const fullPath = path.join(getMediaStorageDir(), safeKey);
-  return fs.readFile(fullPath);
+  try {
+    return await fs.readFile(fullPath);
+  } catch {
+    // Fall back to client BYOS MongoDB GridFS
+  }
+
+  let db = options?.byosDb ?? null;
+  if (!db && options?.workspaceId) {
+    const byos = await getClientByosDbContext({
+      workspaceId: options.workspaceId,
+    }).catch(() => null);
+    db = byos?.db ?? null;
+  }
+  if (!db) {
+    db = await findActiveClientByosDbByCollectionMatch("media_assets", {
+      storageKey: safeKey,
+    }).catch(() => null);
+  }
+
+  if (db) {
+    const buf = await readFromGridFsBucket(db, { storageKey: safeKey });
+    if (buf) return buf;
+  }
+
+  throw new Error(`Media file "${safeKey}" is unavailable.`);
 }
 
 export async function getMediaFilePath(
@@ -298,6 +414,7 @@ export async function deleteWorkspaceMediaAsset(
   assetId: string,
   options?: {
     targetCollection?: Collection<MediaAssetDoc>;
+    targetDb?: Db;
     acceptedWorkspaceObjectIds?: ObjectId[];
   }
 ): Promise<boolean> {
@@ -315,6 +432,26 @@ export async function deleteWorkspaceMediaAsset(
     workspaceId: wsFilter,
   });
   if (!doc) return false;
+
+  if (options?.targetDb) {
+    try {
+      const bucket = new GridFSBucket(options.targetDb, {
+        bucketName: "media_files",
+      });
+      if (doc.gridfsFileId && ObjectId.isValid(doc.gridfsFileId)) {
+        await bucket.delete(new ObjectId(doc.gridfsFileId));
+      } else {
+        const fileDoc = await options.targetDb
+          .collection<{ _id: ObjectId }>("media_files.files")
+          .findOne({ filename: path.basename(doc.storageKey) }, { projection: { _id: 1 } });
+        if (fileDoc?._id) {
+          await bucket.delete(fileDoc._id);
+        }
+      }
+    } catch {
+      // GridFS file already removed or absent
+    }
+  }
 
   try {
     const fullPath = path.join(

@@ -103,6 +103,7 @@ export async function uploadCreativeAsset(params: {
     height: params.height,
     aspectRatio: params.aspectRatio,
     targetCollection: byos.db.collection<MediaAssetDoc>("media_assets"),
+    targetDb: byos.db,
   });
 
   const item: CreativeAssetItem = {
@@ -213,6 +214,7 @@ export async function deleteCreativeAsset(params: {
 
   return deleteWorkspaceMediaAsset(params.workspaceId, params.assetId, {
     targetCollection: byos.db.collection<MediaAssetDoc>("media_assets"),
+    targetDb: byos.db,
     acceptedWorkspaceObjectIds: byos.acceptedWorkspaceObjectIds,
   });
 }

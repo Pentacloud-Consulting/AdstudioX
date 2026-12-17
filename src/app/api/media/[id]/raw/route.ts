@@ -1,7 +1,6 @@
-import fs from "fs/promises";
 import { NextResponse } from "next/server";
 import {
-  getMediaFilePath,
+  readMediaAssetBytes,
   resolveSignedMediaAsset,
 } from "@/Backend/Media/storage";
 
@@ -23,7 +22,8 @@ export async function GET(
   }
 
   try {
-    const { fullPath, sizeBytes } = await getMediaFilePath(asset.storageKey);
+    const buffer = await readMediaAssetBytes(asset);
+    const sizeBytes = buffer.length;
     const rangeHeader = request.headers.get("range");
 
     if (rangeHeader && rangeHeader.startsWith("bytes=")) {
@@ -33,28 +33,20 @@ export async function GET(
         ? Math.min(sizeBytes - 1, Number(endStr))
         : sizeBytes - 1;
       if (start <= end && start < sizeBytes) {
-        const chunkLen = end - start + 1;
-        const handle = await fs.open(fullPath, "r");
-        try {
-          const buf = Buffer.alloc(chunkLen);
-          await handle.read(buf, 0, chunkLen, start);
-          return new NextResponse(new Uint8Array(buf), {
-            status: 206,
-            headers: {
-              "Content-Type": asset.mimeType,
-              "Content-Length": String(chunkLen),
-              "Content-Range": `bytes ${start}-${end}/${sizeBytes}`,
-              "Accept-Ranges": "bytes",
-              "Cache-Control": "public, max-age=3600",
-            },
-          });
-        } finally {
-          await handle.close();
-        }
+        const slice = buffer.subarray(start, end + 1);
+        return new NextResponse(new Uint8Array(slice), {
+          status: 206,
+          headers: {
+            "Content-Type": asset.mimeType,
+            "Content-Length": String(slice.length),
+            "Content-Range": `bytes ${start}-${end}/${sizeBytes}`,
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "public, max-age=3600",
+          },
+        });
       }
     }
 
-    const buffer = await fs.readFile(fullPath);
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
