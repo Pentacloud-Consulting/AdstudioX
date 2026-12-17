@@ -190,7 +190,54 @@ export async function persistLinkedInPostToClientStorage(
       mediaType: params.mediaType ?? "text",
       mediaRefs: params.mediaRefs ?? [],
       publishedByUserId: params.userId,
+      event: "created",
       createdAt: now,
+      updatedAt: now,
+    },
+  });
+}
+
+export type LinkedInPostChangeEvent = "published" | "edited" | "deleted";
+
+export interface PersistLinkedInPostChangeParams {
+  workspaceId: string;
+  userId: string;
+  postUrn: string;
+  organizationId?: string;
+  authorUrn?: string;
+  event: LinkedInPostChangeEvent;
+  /** New text when the post was edited; null when unchanged. */
+  commentary?: string | null;
+}
+
+/**
+* Client storage only appends records (MongoDB inserts, files in S3/GCS/Drive),
+* so a later change to a post is saved as a NEW record for the same postUrn.
+* The newest record (by updatedAt) is the post's current state.
+*/
+export async function persistLinkedInPostChangeToClientStorage(
+  params: PersistLinkedInPostChangeParams
+): Promise<ClientStorageWriteOutcome> {
+  const now = new Date().toISOString();
+  return safeWriteToClientStorage({
+    workspaceId: params.workspaceId,
+    kind: "draft",
+    payload: {
+      platform: "linkedin",
+      recordType: "post",
+      postUrn: params.postUrn,
+      organizationId: params.organizationId ?? null,
+      authorUrn: params.authorUrn ?? null,
+      commentary: params.commentary ?? null,
+      // An edit keeps the post's state (draft or published), so it sets no status.
+      status:
+        params.event === "deleted"
+          ? "deleted"
+          : params.event === "published"
+            ? "published"
+            : null,
+      event: params.event,
+      changedByUserId: params.userId,
       updatedAt: now,
     },
   });

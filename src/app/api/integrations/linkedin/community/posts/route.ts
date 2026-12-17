@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { persistLinkedInPostToClientStorage } from "@/Backend/lib/linkedin/client-storage";
+import {
+  persistLinkedInPostChangeToClientStorage,
+  persistLinkedInPostToClientStorage,
+} from "@/Backend/lib/linkedin/client-storage";
 import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
 import { assertCan } from "@/Backend/lib/linkedin/policy";
 import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
@@ -258,10 +261,12 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   let clientId: string;
+  let userId: string;
   try {
     const { ctx, workspaceId } = await requireLinkedInContext();
     assertCan(ctx, "publish");
     clientId = workspaceId;
+    userId = ctx.userId;
   } catch (err) {
     return linkedInRouteError(err);
   }
@@ -335,6 +340,24 @@ export async function PATCH(request: Request) {
           body.lifecycleState === "PUBLISHED" ? "PUBLISHED" : undefined,
       });
     }
+
+    // Comments on/off is not a change to the post itself, so it is not stored.
+    const isCommentsToggle =
+      !isMemberPost &&
+      (body.commentsState === "OPEN" || body.commentsState === "CLOSED");
+    if (!isCommentsToggle) {
+      const newText =
+        typeof body.commentary === "string" ? body.commentary : null;
+      await persistLinkedInPostChangeToClientStorage({
+        workspaceId: clientId,
+        userId,
+        postUrn,
+        organizationId: isMemberPost ? undefined : organizationId,
+        authorUrn: isMemberPost ? authorUrn : undefined,
+        event: body.lifecycleState === "PUBLISHED" ? "published" : "edited",
+        commentary: newText,
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleCommunityRouteError(err, "posts PATCH");
@@ -343,10 +366,12 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   let clientId: string;
+  let userId: string;
   try {
     const { ctx, workspaceId } = await requireLinkedInContext();
     assertCan(ctx, "publish");
     clientId = workspaceId;
+    userId = ctx.userId;
   } catch (err) {
     return linkedInRouteError(err);
   }
@@ -381,6 +406,14 @@ export async function DELETE(request: Request) {
         postUrn,
       });
     }
+    await persistLinkedInPostChangeToClientStorage({
+      workspaceId: clientId,
+      userId,
+      postUrn,
+      organizationId: isMemberPost ? undefined : organizationId,
+      authorUrn: isMemberPost ? authorUrn : undefined,
+      event: "deleted",
+    });
     return NextResponse.json({ ok: true });
   } catch (err) {
     return handleCommunityRouteError(err, "posts DELETE");
