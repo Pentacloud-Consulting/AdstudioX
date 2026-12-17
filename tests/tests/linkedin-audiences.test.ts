@@ -312,3 +312,59 @@ test(
     }
   )
 );
+
+test("addUsersToAudience waits and retries while a new segment still answers 404", async () => {
+  const originalFetch = globalThis.fetch;
+  const delays: number[] = [];
+  let calls = 0;
+
+  try {
+    globalThis.fetch = (async () => {
+      calls += 1;
+      if (calls < 3) {
+        return new Response(
+          JSON.stringify({ message: "Could not find DMP segment with ID 79909678" }),
+          { status: 404, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const ok = await addUsersToAudience("mock-tok", "79909678", ["h1"], "202601", {
+      notFoundDelayMs: 7,
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    });
+
+    assert.equal(calls, 3);
+    assert.deepEqual(delays, [7, 7]);
+    assert.equal(ok.totalSucceeded, 1);
+
+    // Still missing after all retries: report LinkedIn's error.
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return new Response(JSON.stringify({ message: "Could not find DMP segment" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    await assert.rejects(
+      () =>
+        addUsersToAudience("mock-tok", "79909678", ["h1"], "202601", {
+          notFoundRetries: 2,
+          sleep: async () => {},
+        }),
+      (err: unknown) =>
+        err instanceof LinkedInAudienceError && err.code === "linkedin_rejected"
+    );
+    assert.equal(calls, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

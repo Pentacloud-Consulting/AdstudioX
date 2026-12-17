@@ -532,6 +532,10 @@ export async function addUsersToAudience(
   const batchSize = options.batchSize ?? LINKEDIN_DMP_BATCH_LIMIT;
   const maxRetries = options.maxRetries ?? 2;
   const baseDelayMs = options.baseDelayMs ?? 500;
+  const notFoundRetries =
+    options.notFoundRetries ?? LINKEDIN_COMPANY_NOT_FOUND_MAX_RETRIES;
+  const notFoundDelayMs =
+    options.notFoundDelayMs ?? LINKEDIN_COMPANY_NOT_FOUND_BACKOFF_MS;
   const sleep = options.sleep ?? defaultSleep;
 
   const url = `${LINKEDIN_DMP_SEGMENTS_URL}/${encodeURIComponent(segmentId)}/users`;
@@ -551,7 +555,9 @@ export async function addUsersToAudience(
     };
 
     let res: Response | null = null;
-    for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    let transientAttempt = 0;
+    let notFoundAttempt = 0;
+    while (true) {
       res = await safeLinkedInFetch(
         url,
         {
@@ -566,20 +572,29 @@ export async function addUsersToAudience(
 
       if (res.ok) break;
 
-      const isTransient = res.status === 429 || res.status >= 500;
-      if (!isTransient || attempt === maxRetries) {
-        break;
+      // A just-created segment can answer 404 until LinkedIn finishes setting it up.
+      if (res.status === 404 && notFoundAttempt < notFoundRetries) {
+        notFoundAttempt += 1;
+        await sleep(notFoundDelayMs);
+        continue;
       }
 
-      const retryAfterSec = Number.parseInt(
-        res.headers.get("retry-after") ?? "",
-        10
-      );
-      const delayMs =
-        Number.isFinite(retryAfterSec) && retryAfterSec > 0
-          ? retryAfterSec * 1000
-          : baseDelayMs * 2 ** attempt;
-      await sleep(delayMs);
+      const isTransient = res.status === 429 || res.status >= 500;
+      if (isTransient && transientAttempt < maxRetries) {
+        const retryAfterSec = Number.parseInt(
+          res.headers.get("retry-after") ?? "",
+          10
+        );
+        const delayMs =
+          Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? retryAfterSec * 1000
+            : baseDelayMs * 2 ** transientAttempt;
+        transientAttempt += 1;
+        await sleep(delayMs);
+        continue;
+      }
+
+      break;
     }
 
     if (!res || !res.ok) {

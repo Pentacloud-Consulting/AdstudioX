@@ -433,9 +433,11 @@ export default function LinkedInAudienceBuilder({
       const items = parsedList.items;
       const totalChunks = Math.ceil(items.length / CLIENT_CHUNK_SIZE);
 
-      if (parsedList.type === "company_list" && !cancelRef.current) {
+      // LinkedIn needs a few seconds before a new audience accepts members
+      // (emails or companies); uploading at once can return 404.
+      if (!cancelRef.current) {
         setProgressText(
-          "Company segment created. Waiting 5s for LinkedIn provisioning..."
+          "Audience created. Waiting 5s for LinkedIn to set it up..."
         );
         await sleepMs(COMPANY_POST_CREATE_DELAY_MS);
       }
@@ -510,6 +512,8 @@ export default function LinkedInAudienceBuilder({
         if (!chunkOk && !cancelRef.current) {
           chunksFailed += 1;
           totalReceived += chunk.length;
+          // These rows already passed the file check; LinkedIn refused the upload.
+          totalValid += chunk.length;
           totalFailed += chunk.length;
           setSubmitError(mapBuilderError(lastCode, lastErr));
         }
