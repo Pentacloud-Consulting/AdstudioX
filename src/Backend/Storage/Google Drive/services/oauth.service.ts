@@ -248,7 +248,7 @@ export async function handleGoogleOAuthCallback(params: {
     throw new DriveConnectorError(
       "SCOPE_MISSING",
       403,
-      "Required Google Drive file access scope (drive.file) was not granted."
+      "Required Google Drive scope (drive.file) was not granted. Please tick the Google Drive permission checkbox on the Google consent screen and try again."
     );
   }
 
