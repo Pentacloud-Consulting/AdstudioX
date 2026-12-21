@@ -29,6 +29,7 @@ import {
   CampaignCalendarPage,
 } from "@/Frontend/DashBoard/Campaigns";
 import { AssetsPage, TemplatesPage } from "@/Frontend/DashBoard/Creative Studio";
+import { CrmAudienceBuilderPage } from "@/Frontend/DashBoard/CRM";
 import {
   CHANNEL_META,
   CampaignsSection,
@@ -699,9 +700,14 @@ export default function OverAll() {
             />
           )}
 
+          {activeNav === "audiences" && (
+            <CrmAudienceBuilderPage
+              onOpenLinkedInBuilder={() => setActiveNav("linkedin")}
+            />
+          )}
+
           {(activeNav === "channels" ||
             activeNav === "sentiment" ||
-            activeNav === "audiences" ||
             activeNav === "settings") && (
             <section className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)] space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-orange-100">
@@ -717,8 +723,6 @@ export default function OverAll() {
                       "Overview of all connected social and ad accounts in this workspace."}
                     {activeNav === "sentiment" &&
                       "Inspect live comments, direct messages, and sentiment classifications."}
-                    {activeNav === "audiences" &&
-                      "Build and sync zero-retention CRM & matched audiences to LinkedIn and Meta."}
                     {activeNav === "settings" &&
                       "Configure workspace preferences, BYOS storage defaults, and connected accounts."}
                   </p>
@@ -732,15 +736,6 @@ export default function OverAll() {
                       className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
                     >
                       Open Sentiment Inbox
-                    </button>
-                  )}
-                  {activeNav === "audiences" && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveNav("linkedin")}
-                      className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-[0_8px_20px_-6px_rgba(234,88,12,0.45)] cursor-pointer"
-                    >
-                      Open LinkedIn Audience Builder
                     </button>
                   )}
                   {(activeNav === "channels" || activeNav === "settings") && (
