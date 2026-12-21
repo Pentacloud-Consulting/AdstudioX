@@ -9,17 +9,17 @@ import {
   Share2,
   Users,
 } from "lucide-react";
-import { getLinkedInConnectAction } from "@/Backend/lib/linkedin/feed-utils";
+import { getLinkedInConnectAction } from "@/Backend/LinkedIn/feed-utils";
 import LinkedInAudienceBuilder, {
   type BuilderAdAccount,
-} from "@/Frontend/DashBoard/DashBoard/Linkedin/LinkedInAudienceBuilder";
+} from "@/Frontend/Social Media/LinkedIn/LinkedInAudienceBuilder";
 import LinkedInAdReportPanel, {
   type AdReportData,
-} from "@/Frontend/DashBoard/Components/LinkedInAdReportPanel";
+} from "@/Frontend/Social Media/LinkedIn/LinkedInAdReportPanel";
 import LinkedInCommunityPanel, {
   type LinkedInCommunityStatus,
   type LinkedInMemberStatus,
-} from "@/Frontend/DashBoard/Components/LinkedInCommunityPanel";
+} from "@/Frontend/Social Media/LinkedIn/LinkedInCommunityPanel";
 
 interface LinkedInPermissions {
   canConnect: boolean;

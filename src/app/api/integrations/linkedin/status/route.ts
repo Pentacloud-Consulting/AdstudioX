@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import {
   isLinkedInDevInfoEnabled,
   isLinkedInMemberEnabled,
-} from "@/Backend/lib/linkedin/config";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { getLinkedInPermissions } from "@/Backend/lib/linkedin/policy";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
-import { mongoCommunityUsageTracker } from "@/Backend/lib/linkedin/usage";
+} from "@/Backend/LinkedIn/config";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { getLinkedInPermissions } from "@/Backend/LinkedIn/policy";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
+import { mongoCommunityUsageTracker } from "@/Backend/LinkedIn/usage";
 import { resolveActiveWorkspaceConnector } from "@/Backend/Storage/core";
 
 export async function GET() {

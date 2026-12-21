@@ -6,7 +6,7 @@ import {
   filterMentionCandidates,
   type MentionCandidate,
   parseLinkedInCompanyVanityName,
-} from "@/Backend/lib/linkedin/mentions";
+} from "@/Backend/LinkedIn/mentions";
 
 interface MentionDropdownProps {
   query: string;

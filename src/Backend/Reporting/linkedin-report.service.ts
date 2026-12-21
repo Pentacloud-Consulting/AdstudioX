@@ -1,6 +1,6 @@
 import crypto from "crypto";
-import { getAdAccountAnalyticsForClient } from "../lib/linkedin/analytics";
-import { resolveClientStorageKey } from "../lib/linkedin/client-storage";
+import { getAdAccountAnalyticsForClient } from "@/Backend/LinkedIn/analytics";
+import { resolveClientStorageKey } from "@/Backend/LinkedIn/client-storage";
 import { storageRouter } from "../Storage/core";
 
 export interface ExportLinkedInReportParams {

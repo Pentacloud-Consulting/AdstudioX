@@ -172,6 +172,21 @@ const Navbar: React.FC<SwissGridProps> = ({
           className="flex items-center gap-2 group shrink-0"
         >
           <span
+            className="text-2xl font-sans tracking-[-0.04em] font-bold transition-colors duration-500 ease-out"
+            style={{ color: activeBrandColor }}
+          >
+            a
+            <span
+              className="font-extrabold"
+              style={{
+                color: activeBrandXColor,
+                textShadow: isDark ? "0 0 16px rgba(234, 88, 12, 0.35)" : "none",
+              }}
+            >
+              X
+            </span>
+          </span>
+          <span
             className="text-2xl font-sans tracking-[-0.03em] font-semibold transition-colors duration-500 ease-out group-hover:opacity-90"
             style={{ color: activeBrandColor }}
           >

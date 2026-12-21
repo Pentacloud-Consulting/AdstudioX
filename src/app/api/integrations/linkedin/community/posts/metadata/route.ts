@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { persistLinkedInEngagementCountsToClientStorage } from "@/Backend/lib/linkedin/client-storage";
-import { getPostSocialMetadataForClient } from "@/Backend/lib/linkedin/community";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { persistLinkedInEngagementCountsToClientStorage } from "@/Backend/LinkedIn/client-storage";
+import { getPostSocialMetadataForClient } from "@/Backend/LinkedIn/community";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
 import {
   invalidLinkedInRequest,
   linkedInRouteError,
-} from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/route-utils";
 
 export async function GET(request: Request) {
   try {

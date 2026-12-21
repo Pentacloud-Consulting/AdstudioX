@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
-import { listAudiencesForClient } from "@/Backend/lib/linkedin/audiences";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { listAudiencesForClient } from "@/Backend/LinkedIn/audiences";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
 import {
   invalidLinkedInRequest,
   linkedInRouteError,
-} from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/route-utils";
 
 export async function GET(request: Request) {
   try {

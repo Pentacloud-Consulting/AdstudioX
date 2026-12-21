@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import {
   persistLinkedInPostChangeToClientStorage,
   persistLinkedInPostToClientStorage,
-} from "@/Backend/lib/linkedin/client-storage";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/client-storage";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
 import {
   type ArticleShareInput,
   createMemberPostForClient,
@@ -19,7 +19,7 @@ import {
   setPostCommentsStateForClient,
   updateMemberPostForClient,
   updateOrganizationPostForClient,
-} from "@/Backend/lib/linkedin/community";
+} from "@/Backend/LinkedIn/community";
 
 function handleCommunityRouteError(err: unknown, op: string) {
   if (err instanceof LinkedInCommunityError) {

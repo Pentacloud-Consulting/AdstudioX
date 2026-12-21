@@ -12,11 +12,11 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import type { FeedPostItem } from "@/Backend/lib/linkedin/feed-utils";
+import type { FeedPostItem } from "@/Backend/LinkedIn/feed-utils";
 import type {
   LinkedInReactionType,
   PostShareAnalytics,
-} from "@/Backend/lib/linkedin/community";
+} from "@/Backend/LinkedIn/community";
 import EmojiPickerButton from "./EmojiPickerButton";
 
 export const LINKEDIN_PAGE_REACTION_OPTIONS: Array<{

@@ -1,8 +1,8 @@
 import { CampaignAnalysisServiceError } from "../Campaign Analysis/analysis.types";
 import { decryptSecret } from "@/Backend/Security/crypto";
-import { toSponsoredAccountUrn } from "@/Backend/lib/linkedin/audiences";
-import { LINKEDIN_AD_ANALYTICS_URL } from "@/Backend/lib/linkedin/analytics";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+import { toSponsoredAccountUrn } from "@/Backend/LinkedIn/audiences";
+import { LINKEDIN_AD_ANALYTICS_URL } from "@/Backend/LinkedIn/analytics";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 import type {
   LinkedInAdAccountOption,
   PaidAdBreakdownRow,

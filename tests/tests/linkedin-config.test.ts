@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { getLinkedInAppConfig } from "../../src/Backend/lib/linkedin/config";
+import { getLinkedInAppConfig } from "../../src/Backend/LinkedIn/config";
 
 test("LinkedIn OAuth rejects placeholder client IDs without exposing their value", () => {
   const previousClientId = process.env.LINKEDIN_ADS_CLIENT_ID;

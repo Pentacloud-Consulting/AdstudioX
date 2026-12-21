@@ -9,8 +9,8 @@ import {
   type SentimentDayPoint,
   type TopCommentSnippet,
 } from "@/Backend/Campaigns/Campaign Analysis";
-import { getPageSentimentForClient } from "@/Backend/lib/linkedin/sentiment";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+import { getPageSentimentForClient } from "@/Backend/LinkedIn/sentiment";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 import type {
   SentimentByCampaignRow,
   SentimentByChannelRow,

@@ -85,7 +85,11 @@ const GRID_COLS = 11;
 const GRID_ROWS = 5;
 const TOTAL_CELLS = GRID_COLS * GRID_ROWS;
 
-export default function SocialMediaConnect() {
+export default function SocialMediaConnect({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const sectionRef = useRef<HTMLElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [mousePos, setMousePos] = useState<{ x: number; y: number } | null>(null);
@@ -103,9 +107,10 @@ export default function SocialMediaConnect() {
     updateSize();
     window.addEventListener("resize", updateSize);
     return () => window.removeEventListener("resize", updateSize);
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
+    if (embedded) return;
     gsap.registerPlugin(ScrollTrigger);
     const el = sectionRef.current;
     if (!el) return;
@@ -146,7 +151,7 @@ export default function SocialMediaConnect() {
     }, el);
 
     return () => ctx.revert();
-  }, []);
+  }, [embedded]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = boxRef.current?.getBoundingClientRect();
@@ -161,7 +166,11 @@ export default function SocialMediaConnect() {
     <section
       id="connect"
       ref={sectionRef}
-      className="relative w-full bg-white py-12 sm:py-16 px-4 sm:px-8 border-t border-orange-100 font-sans overflow-hidden"
+      className={
+        embedded
+          ? "relative w-full bg-transparent pt-20 sm:pt-24 pb-4 px-4 sm:px-8 font-sans overflow-visible"
+          : "relative w-full bg-white py-12 sm:py-16 px-4 sm:px-8 border-t border-orange-100 font-sans overflow-hidden"
+      }
     >
       <style>{`
         @keyframes trace-pulse-left {
@@ -173,9 +182,15 @@ export default function SocialMediaConnect() {
 
       <div className="max-w-5xl mx-auto flex flex-col items-center">
         {/* Main Centered Headline */}
-        <h2 className="connect-reveal text-center text-3xl sm:text-5xl font-semibold tracking-[-0.03em] text-[#141210] leading-[1.12] max-w-xl mb-5 sm:mb-6">
+        <h2
+          className={`connect-reveal text-center font-semibold tracking-[-0.03em] text-[#141210] leading-[1.08] max-w-xl ${
+            embedded
+              ? "text-2xl sm:text-3xl lg:text-[38px] mb-2 sm:mb-3"
+              : "text-3xl sm:text-5xl mb-5 sm:mb-6"
+          }`}
+        >
           Connect with all channels
-          <span className="block bg-gradient-to-r from-[#EA580C] via-[#F97316] to-[#FB923C] bg-clip-text text-transparent mt-1">
+          <span className="block bg-gradient-to-r from-[#EA580C] via-[#F97316] to-[#FB923C] bg-clip-text text-transparent mt-0.5">
             for unified impact
           </span>
         </h2>
@@ -183,7 +198,11 @@ export default function SocialMediaConnect() {
         {/* ============================================================
             STEPPED PLATFORM ARCH + INTERACTIVE SOCIAL GRID BOX
            ============================================================ */}
-        <div className="connect-reveal relative w-full max-w-[780px] mt-3 sm:mt-4 pb-4">
+        <div
+          className={`connect-reveal relative w-full max-w-[780px] ${
+            embedded ? "mt-1 sm:mt-2 pb-6 sm:scale-[0.88] lg:scale-[0.92] origin-top" : "mt-3 sm:mt-4 pb-4"
+          }`}
+        >
           {/* Desktop Stepped SVG Border & Circuit Connections (replaces top card border so lines flow seamlessly through every card) */}
           <div className="hidden sm:block relative w-full h-[118px] pointer-events-none select-none">
             <svg

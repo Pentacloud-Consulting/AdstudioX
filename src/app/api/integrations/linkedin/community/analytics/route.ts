@@ -2,17 +2,17 @@ import { NextResponse } from "next/server";
 import {
   getOrganizationAnalyticsForClient,
   getPostShareAnalyticsForClient,
-} from "@/Backend/lib/linkedin/community";
+} from "@/Backend/LinkedIn/community";
 import {
   persistLinkedInPageAnalyticsToClientStorage,
   persistLinkedInPostAnalyticsToClientStorage,
-} from "@/Backend/lib/linkedin/client-storage";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
+} from "@/Backend/LinkedIn/client-storage";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
 import {
   invalidLinkedInRequest,
   linkedInRouteError,
-} from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/route-utils";
 
 export async function GET(request: Request) {
   try {

@@ -5,7 +5,7 @@ import {
 } from "@/Backend/Auth/workspaceSession";
 import { DatabaseConfigurationError } from "@/Backend/DB/mongodb";
 import { safeLog } from "@/Backend/Security/logger";
-import { StorageError } from "../../Storage/core";
+import { StorageError } from "@/Backend/Storage/core";
 import { LinkedInAnalyticsError } from "./analytics";
 import { LinkedInAudienceError } from "./audiences";
 import { LinkedInCommunityError } from "./community";

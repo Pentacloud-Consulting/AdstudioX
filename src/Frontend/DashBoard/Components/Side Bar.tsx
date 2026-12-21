@@ -465,9 +465,12 @@ export default function SideBar({
               title="adstudioX Home"
               className="flex items-center gap-2.5 group min-w-0"
             >
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#F97316] to-[#EA580C] text-white font-extrabold text-sm flex items-center justify-center shrink-0 shadow-[0_6px_16px_rgba(234,88,12,0.3)]">
-                X
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/Logo/ax-logo.jpg"
+                alt="adstudioX logo"
+                className="w-8 h-8 rounded-xl object-contain bg-white border border-orange-200/80 p-0.5 shrink-0 shadow-[0_6px_16px_rgba(234,88,12,0.16)]"
+              />
               {!isCollapsed && (
                 <div className="min-w-0">
                   <span className="block text-base font-semibold tracking-[-0.03em] text-[#141210] leading-tight truncate">

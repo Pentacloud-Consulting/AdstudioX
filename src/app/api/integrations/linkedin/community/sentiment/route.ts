@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
-import { persistLinkedInSentimentSummaryToClientStorage } from "@/Backend/lib/linkedin/client-storage";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { persistLinkedInSentimentSummaryToClientStorage } from "@/Backend/LinkedIn/client-storage";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
 import {
   invalidLinkedInRequest,
   linkedInRouteError,
-} from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/route-utils";
 import {
   getPostSentimentForClient,
   type SentimentWindowDays,
-} from "@/Backend/lib/linkedin/sentiment";
+} from "@/Backend/LinkedIn/sentiment";
 
 function parseDays(raw: string | null): SentimentWindowDays | null {
   if (!raw) return 30;

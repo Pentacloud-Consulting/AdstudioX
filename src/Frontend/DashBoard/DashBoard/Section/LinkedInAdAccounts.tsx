@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { BarChart3, Building2, Users } from "lucide-react";
-import LinkedInAudienceBuilder from "@/Frontend/DashBoard/DashBoard/Linkedin/LinkedInAudienceBuilder";
+import LinkedInAudienceBuilder from "@/Frontend/Social Media/LinkedIn/LinkedInAudienceBuilder";
 import type { LinkedInAdAccountSummary } from "./types";
 
 interface LinkedInAdAccountsProps {

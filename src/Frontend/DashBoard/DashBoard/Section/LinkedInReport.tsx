@@ -3,7 +3,7 @@
 import React from "react";
 import { BarChart3 } from "lucide-react";
 import type { DaysRange } from "./types";
-import type { DailyAnalyticsPoint } from "@/Backend/lib/linkedin/analytics";
+import type { DailyAnalyticsPoint } from "@/Backend/LinkedIn/analytics";
 import { formatCompactNumber } from "./utils";
 
 interface LinkedInReportProps {

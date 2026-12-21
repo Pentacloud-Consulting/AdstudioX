@@ -12,6 +12,7 @@ import ChannelTabBar, {
   type ActiveChannelFilter,
   type ChannelConnectionFlags,
 } from "@/Frontend/DashBoard/Components/ChannelTabBar";
+import ApprovalQueueCard from "./ApprovalQueueCard";
 
 interface CalendarEventItem {
   id: string;
@@ -302,6 +303,8 @@ export default function CampaignCalendarPage({
           })}
         </div>
       )}
+
+      <ApprovalQueueCard />
     </section>
   );
 }

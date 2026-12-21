@@ -286,6 +286,10 @@ export interface InboxThreadDoc {
   lastMessageAt: Date;
   unreadCount: number;
   isRead: boolean;
+  status?: "open" | "pending" | "resolved";
+  assignedToUserId?: string | null;
+  assignedToName?: string | null;
+  tags?: string[];
   messagingWindowExpiresAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;

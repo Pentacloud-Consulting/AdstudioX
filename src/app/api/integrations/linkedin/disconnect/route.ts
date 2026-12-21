@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { recordLinkedInAuditEvent } from "@/Backend/lib/linkedin/audit";
-import type { LinkedInAppKey } from "@/Backend/lib/linkedin/config";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+import { recordLinkedInAuditEvent } from "@/Backend/LinkedIn/audit";
+import type { LinkedInAppKey } from "@/Backend/LinkedIn/config";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 
 async function resolveAppKey(request: Request): Promise<LinkedInAppKey> {
   const url = new URL(request.url);

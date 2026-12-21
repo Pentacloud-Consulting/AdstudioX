@@ -4,7 +4,7 @@ import { requireWorkspaceSession } from "@/Backend/Auth/workspaceSession";
 import { handleApiError } from "@/Backend/Meta/httpError";
 import { getUnifiedCrossPlatformReport } from "@/Backend/Reporting/unified-reporting.service";
 import { getAuthenticatedStorageOrg } from "@/Backend/Storage/shared/auth.middleware";
-import type { AnalyticsDays } from "@/Backend/lib/linkedin/analytics";
+import type { AnalyticsDays } from "@/Backend/LinkedIn/analytics";
 
 function parseDays(raw: string | null): AnalyticsDays {
   if (raw === "7") return 7;

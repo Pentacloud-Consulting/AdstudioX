@@ -7,6 +7,7 @@ export { default as ConnectedChannelsSummary } from "./ConnectedChannelsSummary"
 export { default as LinkedInAdAccounts } from "./LinkedInAdAccounts";
 export { default as LinkedInReport } from "./LinkedInReport";
 export { default as StorageDeliverySection } from "./StorageDeliverySection";
+export { default as CrossChannelReportsCard } from "./CrossChannelReportsCard";
 export { default as PostsSection } from "./PostsSection";
 export { default as CampaignsSection } from "./CampaignsSection";
 export { default as RecentActivity } from "./RecentActivity";

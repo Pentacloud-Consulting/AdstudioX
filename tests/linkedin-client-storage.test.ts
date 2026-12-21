@@ -103,7 +103,7 @@ import {
   persistLinkedInPageAnalyticsToClientStorage,
   persistLinkedInPostAnalyticsToClientStorage,
   persistLinkedInPostToClientStorage,
-} from "@/Backend/lib/linkedin/client-storage";
+} from "@/Backend/LinkedIn/client-storage";
 
 describe("LinkedIn Phase 2 client-storage persistence", () => {
   const wsA = new ObjectId().toHexString();

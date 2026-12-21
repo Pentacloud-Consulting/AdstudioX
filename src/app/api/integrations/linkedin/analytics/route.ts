@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getAdAccountAnalyticsForClient } from "@/Backend/lib/linkedin/analytics";
-import { persistLinkedInAdsReportToClientStorage } from "@/Backend/lib/linkedin/client-storage";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { getAdAccountAnalyticsForClient } from "@/Backend/LinkedIn/analytics";
+import { persistLinkedInAdsReportToClientStorage } from "@/Backend/LinkedIn/client-storage";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
 import {
   invalidLinkedInRequest,
   linkedInRouteError,
   readLinkedInJsonBody,
-} from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/route-utils";
 import { exportLinkedInReportToStorage } from "@/Backend/Reporting/linkedin-report.service";
 
 const requestSchema = z.object({

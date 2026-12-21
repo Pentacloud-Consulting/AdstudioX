@@ -28,14 +28,14 @@ import {
   type PostFeedFilter,
   prependSessionPostToCache,
   upsertPageFeedCache,
-} from "@/Backend/lib/linkedin/feed-utils";
-import type { PostShareAnalytics } from "@/Backend/lib/linkedin/community";
-import type { PageSentimentSummary } from "@/Backend/lib/linkedin/sentiment";
+} from "@/Backend/LinkedIn/feed-utils";
+import type { PostShareAnalytics } from "@/Backend/LinkedIn/community";
+import type { PageSentimentSummary } from "@/Backend/LinkedIn/sentiment";
 import {
   filterMentionCandidates,
   formatOrganizationMentionToken,
   type MentionCandidate,
-} from "@/Backend/lib/linkedin/mentions";
+} from "@/Backend/LinkedIn/mentions";
 import EmojiPickerButton from "./EmojiPickerButton";
 import LinkedInPostDetailDrawer, {
   LINKEDIN_PAGE_REACTION_OPTIONS,

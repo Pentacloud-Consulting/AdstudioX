@@ -19,8 +19,8 @@ import { AWSPage } from "@/Frontend/DashBoard/Storage/AWS";
 import { GCPPage } from "@/Frontend/DashBoard/Storage/GCP";
 import { GoogleDrivePage } from "@/Frontend/DashBoard/Storage/Google Drive";
 import { MongoDBPage } from "@/Frontend/DashBoard/Storage/MongoDB";
-import MetaIntegrationHub from "@/Frontend/DashBoard/Components/MetaIntegrationHub";
-import LinkedInAdsIntegration from "@/Frontend/DashBoard/Components/LinkedInAdsIntegration";
+import MetaIntegrationHub from "@/Frontend/Social Media/Meta/MetaIntegrationHub";
+import LinkedInAdsIntegration from "@/Frontend/Social Media/LinkedIn/LinkedInAdsIntegration";
 import ChannelTabBar, {
   type ActiveChannelFilter,
 } from "@/Frontend/DashBoard/Components/ChannelTabBar";
@@ -43,6 +43,7 @@ import {
   ReachByPlatform,
   RecentActivity,
   StorageDeliverySection,
+  CrossChannelReportsCard,
   formatCompactNumber,
   useDashboardData,
   useLinkedInStatus,
@@ -497,6 +498,8 @@ export default function OverAll() {
                 onRetry={() => void reloadStorageSummary()}
                 onOpenStorage={() => setActiveNav("mongodb")}
               />
+
+              <CrossChannelReportsCard days={days} />
 
               <PostsSection
                 selectedChannel={selectedChannel}

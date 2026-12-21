@@ -1,7 +1,7 @@
 import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StorageError } from "@/Backend/Storage/core/storage.types";
-import type { CommentSentimentInput } from "@/Backend/lib/linkedin/community";
+import type { CommentSentimentInput } from "@/Backend/LinkedIn/community";
 import { encryptSecret } from "@/Backend/Security/crypto";
 
 const storageWrites: Array<{
@@ -113,16 +113,16 @@ vi.mock("@/Backend/Auth/workspaceSession", async (importOriginal) => {
 import {
   persistLinkedInPageSentimentSummaryToClientStorage,
   persistLinkedInSentimentSummaryToClientStorage,
-} from "@/Backend/lib/linkedin/client-storage";
+} from "@/Backend/LinkedIn/client-storage";
 import {
   analyzeSentiment,
   computeOverallMood,
   getPageSentimentForClient,
   getPostSentimentForClient,
-} from "@/Backend/lib/linkedin/sentiment";
+} from "@/Backend/LinkedIn/sentiment";
 import { GET as getPageSentimentRoute } from "@/app/api/integrations/linkedin/community/sentiment/organization/route";
-import { createFileLinkedInStore } from "@/Backend/lib/linkedin/store";
-import { createCommunityUsageTracker } from "@/Backend/lib/linkedin/usage";
+import { createFileLinkedInStore } from "@/Backend/LinkedIn/store";
+import { createCommunityUsageTracker } from "@/Backend/LinkedIn/usage";
 import { GET as getSentimentRoute } from "@/app/api/integrations/linkedin/community/sentiment/route";
 import fs from "node:fs/promises";
 import os from "node:os";

@@ -6,12 +6,12 @@ import AdstudioXText from "@/Frontend/UI Components/Home/AdstudioXText";
 import HeroSocialPlatforms from "@/Frontend/UI Components/Home/HeroSocialPlatforms";
 import MediaCollageGrid from "@/Frontend/UI Components/Home/MediaCollageGrid";
 import SocialMediaConnect from "@/Frontend/Home/Sections/SocialMediaConnect";
+import SocialDominanceSection from "@/Frontend/Home/Sections/SocialDominanceSection";
 // import ServicesStackSection from "@/Frontend/Home/Sections/ServicesStackSection";
 // import TestimonialsSection from "@/Frontend/Home/Sections/TestimonialsSection";
 import TestimonialTest from "@/Frontend/Home/Sections/testimonialtest";
 import CtaSection from "@/Frontend/Home/Sections/CtaSection";
 import FooterSection from "@/Frontend/Components/FooterSection";
-import ShimmerButton from "@/Frontend/UI Components/Small Components/ShimmerButton";
 import SmoothScroll from "@/Frontend/Components/SmoothScroll";
 import FontStyle from "@/Frontend/Components/Font Style";
 import gsap from "gsap";
@@ -336,55 +336,7 @@ export default function LandingPage() {
                   ref={blackContentRef}
                   className="opacity-0 invisible w-screen h-screen shrink-0 flex items-center justify-center z-10 text-[#141210] will-change-transform"
                 >
-                  <div className="w-full h-full max-w-4xl mx-auto px-6 sm:px-10 flex flex-col items-center justify-center text-center pt-20 sm:pt-24 pb-10 sm:pb-12">
-                    <div className="w-full flex flex-col items-center justify-center space-y-6 sm:space-y-7">
-                      <h2 className="font-sans text-4xl sm:text-6xl lg:text-[68px] font-semibold tracking-[-0.03em] text-[#141210] leading-[1.06]">
-                        Engineered for <br className="hidden sm:inline" />
-                        <span className="italic font-bold text-[#EA580C]">Social Dominance.</span>
-                      </h2>
-
-                      <p className="text-sm sm:text-base lg:text-lg text-stone-600 font-normal leading-relaxed max-w-xl mx-auto">
-                        We craft high-converting short-form cinema, viral creator campaigns,
-                        and luxury aesthetics for brands looking to lead the cultural zeitgeist on
-                        Instagram, TikTok, and YouTube.
-                      </p>
-
-                      {/* Key Social Media Metrics */}
-                      <div className="w-full max-w-xl grid grid-cols-3 gap-4 sm:gap-8 pt-6 border-t border-orange-200/80">
-                        <div>
-                          <span className="block font-sans text-2xl sm:text-4xl font-bold text-[#141210] tracking-tight">
-                            500M+
-                          </span>
-                          <span className="text-[10px] sm:text-[11px] font-mono tracking-wider text-stone-500 uppercase">
-                            Views Generated
-                          </span>
-                        </div>
-                        <div>
-                          <span className="block font-sans text-2xl sm:text-4xl font-bold text-[#EA580C] tracking-tight">
-                            94.8%
-                          </span>
-                          <span className="text-[10px] sm:text-[11px] font-mono tracking-wider text-stone-500 uppercase">
-                            Retention Rate
-                          </span>
-                        </div>
-                        <div>
-                          <span className="block font-sans text-2xl sm:text-4xl font-bold text-[#141210] tracking-tight">
-                            68+
-                          </span>
-                          <span className="text-[10px] sm:text-[11px] font-mono tracking-wider text-stone-500 uppercase">
-                            Viral Campaigns
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Integrated Kinetic Light Shimmer Button */}
-                      <div className="pt-2">
-                        <ShimmerButton>
-                          START A CAMPAIGN
-                        </ShimmerButton>
-                      </div>
-                    </div>
-                  </div>
+                  <SocialMediaConnect embedded />
                 </div>
               </div>
 
@@ -393,11 +345,10 @@ export default function LandingPage() {
         </section>
 
         {/* ============================================================
-            SOCIAL MEDIA CONNECT HUB SECTION:
-            - Placed right after the Showcase stage (Image 2)
-            - Unified channel arch + interactive grid revealing social icons on cursor move
+            ENGINEERED FOR SOCIAL DOMINANCE SECTION:
+            - Placed right after the Showcase stage (which now reveals SocialMediaConnect)
            ============================================================ */}
-        <SocialMediaConnect />
+        <SocialDominanceSection />
 
         {/* Our Services horizontal stacking section temporarily disconnected
         <ServicesStackSection />

@@ -16,8 +16,8 @@ import {
   LINKEDIN_COMPANY_SEGMENT_TYPE,
   LinkedInAudienceError,
   listAudiencesForClient,
-} from "../../src/Backend/lib/linkedin/audiences";
-import { createFileLinkedInStore } from "../../src/Backend/lib/linkedin/store";
+} from "../../src/Backend/LinkedIn/audiences";
+import { createFileLinkedInStore } from "../../src/Backend/LinkedIn/store";
 
 function withEnv(vars: Record<string, string>, fn: () => Promise<void> | void) {
   return async () => {

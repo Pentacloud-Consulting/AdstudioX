@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { addCompaniesChunkForClient } from "@/Backend/lib/linkedin/audiences";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
+import { addCompaniesChunkForClient } from "@/Backend/LinkedIn/audiences";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
 import {
   invalidLinkedInRequest,
   linkedInRouteError,
   readLinkedInJsonBody,
-} from "@/Backend/lib/linkedin/route-utils";
+} from "@/Backend/LinkedIn/route-utils";
 
 const requestSchema = z.object({
   adAccountId: z.union([z.string().trim().min(1), z.number().int().positive()]),

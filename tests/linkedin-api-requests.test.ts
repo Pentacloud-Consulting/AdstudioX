@@ -36,12 +36,12 @@ import {
   updateOrganizationPost,
   updatePostComment,
   type UsageTrackerLike,
-} from "@/Backend/lib/linkedin/community";
+} from "@/Backend/LinkedIn/community";
 import {
   addCompaniesToAudience,
   createAudience,
-} from "@/Backend/lib/linkedin/audiences";
-import { mongoLinkedInStore } from "@/Backend/lib/linkedin/mongo-store";
+} from "@/Backend/LinkedIn/audiences";
+import { mongoLinkedInStore } from "@/Backend/LinkedIn/mongo-store";
 
 const VERSION = "202601";
 const ORG = "urn:li:organization:12345";
@@ -469,7 +469,7 @@ describe("Day-45 token refresh selection (MongoDB store)", () => {
 
 describe("Comment author labels", () => {
   it("names the Page's own and other Pages' comments, and labels people as LinkedIn member", async () => {
-    const { resolveCommentAuthors } = await import("@/Backend/lib/linkedin/community");
+    const { resolveCommentAuthors } = await import("@/Backend/LinkedIn/community");
     responder = (url) => {
       if (url.includes("/rest/organizationsLookup")) {
         return json({ results: { "1586": { localizedName: "LinkedIn" } } });
@@ -504,7 +504,7 @@ describe("Comment author labels", () => {
   });
 
   it("falls back to generic labels when the lookup fails or the usage guard is closed", async () => {
-    const { resolveCommentAuthors } = await import("@/Backend/lib/linkedin/community");
+    const { resolveCommentAuthors } = await import("@/Backend/LinkedIn/community");
     responder = () => new Response("forbidden", { status: 403 });
     const base = { createdAt: null, text: "hi", likeCount: null, commentUrn: "c" };
     const failed = await resolveCommentAuthors(

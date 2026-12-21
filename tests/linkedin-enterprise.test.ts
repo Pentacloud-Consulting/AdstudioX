@@ -5,11 +5,11 @@ import { ObjectId } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ForbiddenError } from "@/Backend/Auth/workspaceSession";
 import { encryptSecret } from "@/Backend/Security/crypto";
-import { resolveLinkedInAppConfig } from "@/Backend/lib/linkedin/config";
-import { assertCan, getLinkedInPermissions } from "@/Backend/lib/linkedin/policy";
-import { runLinkedInTokenRefresh } from "@/Backend/lib/linkedin/refresh";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
-import { createFileLinkedInStore } from "@/Backend/lib/linkedin/store";
+import { resolveLinkedInAppConfig } from "@/Backend/LinkedIn/config";
+import { assertCan, getLinkedInPermissions } from "@/Backend/LinkedIn/policy";
+import { runLinkedInTokenRefresh } from "@/Backend/LinkedIn/refresh";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
+import { createFileLinkedInStore } from "@/Backend/LinkedIn/store";
 
 // In-memory mock of LinkedIn MongoDB collections for enterprise isolation, state, and usage tests
 const mockConnections: Array<Record<string, unknown>> = [];
@@ -205,12 +205,12 @@ vi.mock("@/Backend/DB/linkedinModels", () => ({
 import {
   consumeLinkedInOAuthState,
   createLinkedInOAuthState,
-} from "@/Backend/lib/linkedin/auth";
-import { mongoLinkedInStore } from "@/Backend/lib/linkedin/mongo-store";
+} from "@/Backend/LinkedIn/auth";
+import { mongoLinkedInStore } from "@/Backend/LinkedIn/mongo-store";
 import {
   getPersistedUsageSnapshot,
   recordPersistedUsageCall,
-} from "@/Backend/lib/linkedin/usage";
+} from "@/Backend/LinkedIn/usage";
 
 describe("LinkedIn enterprise architecture", () => {
   const wsA = new ObjectId().toHexString();

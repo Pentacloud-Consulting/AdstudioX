@@ -14,7 +14,7 @@ import {
   resolveConnectedDriveOrg,
   saveDriveJsonRecord,
 } from "@/Backend/Storage/Google Drive";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 import type {
   CampaignChannel,
   CampaignRecord,

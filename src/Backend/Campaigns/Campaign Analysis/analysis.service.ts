@@ -30,9 +30,9 @@ import {
 import {
   getPageSentimentForClient,
   type SentimentWindowDays,
-} from "@/Backend/lib/linkedin/sentiment";
-import { LinkedInCommunityError } from "@/Backend/lib/linkedin/community";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+} from "@/Backend/LinkedIn/sentiment";
+import { LinkedInCommunityError } from "@/Backend/LinkedIn/community";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 
 /**
  * Computes deterministic UTC bounds for a campaign date window:

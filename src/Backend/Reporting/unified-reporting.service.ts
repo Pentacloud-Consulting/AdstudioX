@@ -14,8 +14,8 @@ import {
   getAdAccountAnalyticsForClient,
   type AnalyticsDays,
   type DailyAnalyticsPoint,
-} from "@/Backend/lib/linkedin/analytics";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+} from "@/Backend/LinkedIn/analytics";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 
 export interface UnifiedChannelMetrics {
   platform: "facebook" | "instagram" | "linkedin";

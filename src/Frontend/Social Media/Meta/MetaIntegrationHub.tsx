@@ -20,7 +20,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import MetaPlatformDashboard from "@/Frontend/DashBoard/Components/MetaPlatformDashboard";
+import MetaPlatformDashboard from "@/Frontend/Social Media/Meta/MetaPlatformDashboard";
 
 export type MetaSubTab = "meta" | "fb" | "instagram";
 

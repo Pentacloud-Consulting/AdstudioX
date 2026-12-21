@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
-import { runLinkedInTokenRefresh } from "@/Backend/lib/linkedin/refresh";
+import { runLinkedInTokenRefresh } from "@/Backend/LinkedIn/refresh";
 
 function verifyCronSecret(request: Request): { ok: boolean; status: number } {
   const expected = process.env.CRON_SECRET?.trim();

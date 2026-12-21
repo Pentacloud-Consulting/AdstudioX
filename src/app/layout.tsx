@@ -2,14 +2,14 @@ import type { Metadata } from "next";
 import { plusJakartaSans } from "@/Frontend/Components/Font Style";
 import "./globals.css";
 
-const FAVICON_PATH = "/images/Logo/adstudioX%20Favicon%20Logo.png";
+const FAVICON_PATH = "/images/Logo/ax-logo.jpg";
 
 export const metadata: Metadata = {
   title: "adstudioX | Pentalcloud Consulting",
   description:
     "adstudioX by Pentalcloud Consulting, a unified creative studio for short-form social cinema, creator campaigns, and channel orchestration.",
   icons: {
-    icon: [{ url: FAVICON_PATH, type: "image/png" }],
+    icon: [{ url: FAVICON_PATH, type: "image/jpeg" }],
     shortcut: [FAVICON_PATH],
     apple: [FAVICON_PATH],
   },

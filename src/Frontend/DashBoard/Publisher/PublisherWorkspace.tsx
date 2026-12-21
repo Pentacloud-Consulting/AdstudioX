@@ -39,6 +39,7 @@ import {
   type PendingAssetsPromptItem,
 } from "@/Frontend/Popup Messages/Assets popup";
 import CropImageModal from "./Tools/Crop image";
+import BestTimeSuggestions from "./sections/BestTimeSuggestions";
 
 type Platform = "facebook" | "instagram";
 type PlatformScope = "both" | "facebook" | "instagram";
@@ -1991,6 +1992,14 @@ export default function PublisherWorkspace() {
                         </div>
                       </div>
                     </div>
+
+                    <BestTimeSuggestions
+                      timezone={scheduleTimezone}
+                      onApply={(localDate, localTime) => {
+                        setScheduleDate(localDate);
+                        setScheduleTime(localTime);
+                      }}
+                    />
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <span className="text-[11px] text-stone-500">

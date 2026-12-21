@@ -38,8 +38,9 @@ import type {
   InstagramMediaPost,
 } from "@/Backend/Meta/analytics";
 import type { HydratedScheduledPost } from "@/Backend/Publisher/scheduler";
-import PlatformMessagesModal from "@/Frontend/DashBoard/Components/PlatformMessagesModal";
-import PostCommentsSection from "@/Frontend/DashBoard/Components/PostCommentsSection";
+import MetaAutomationPanel from "@/Frontend/Social Media/Meta/MetaAutomationPanel";
+import PlatformMessagesModal from "@/Frontend/Social Media/Meta/PlatformMessagesModal";
+import PostCommentsSection from "@/Frontend/Social Media/Meta/PostCommentsSection";
 
 export interface PlatformConnectionSummary {
   id: string;
@@ -1870,6 +1871,8 @@ export default function MetaPlatformDashboard({
           </span>
         </button>
       )}
+
+      <MetaAutomationPanel platform={platform} />
 
       {activeConnection && (
         <PlatformMessagesModal

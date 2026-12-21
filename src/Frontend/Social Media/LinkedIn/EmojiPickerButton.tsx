@@ -9,7 +9,7 @@ import {
   pushRecentEmoji,
   searchEmojis,
   SKIN_TONES,
-} from "@/Backend/lib/linkedin/emoji-data";
+} from "@/Backend/LinkedIn/emoji-data";
 
 interface EmojiPickerButtonProps {
   onSelect: (emoji: string) => void;

@@ -1,4 +1,4 @@
-import { hashEmail } from "../crypto/hash";
+import { hashEmail } from "@/Backend/lib/crypto/hash";
 import { decryptSecret } from "@/Backend/Security/crypto";
 import {
   linkedInStore,

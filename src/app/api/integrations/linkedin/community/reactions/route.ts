@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
 import {
   createReactionForClient,
   deleteReactionForClient,
   LinkedInCommunityError,
-} from "@/Backend/lib/linkedin/community";
+} from "@/Backend/LinkedIn/community";
 
 export async function POST(request: Request) {
   let clientId: string;

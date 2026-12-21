@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { getPublicAppOrigin, getRequestOrigin } from "@/Backend/Config/env";
-import { createLinkedInOAuthState } from "@/Backend/lib/linkedin/auth";
-import { buildLinkedInAuthorizationUrl } from "@/Backend/lib/linkedin/client";
-import { resolveLinkedInAppConfig } from "@/Backend/lib/linkedin/config";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
+import { createLinkedInOAuthState } from "@/Backend/LinkedIn/auth";
+import { buildLinkedInAuthorizationUrl } from "@/Backend/LinkedIn/client";
+import { resolveLinkedInAppConfig } from "@/Backend/LinkedIn/config";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
 import { safeLog } from "@/Backend/Security/logger";
 
 export async function GET(request: Request) {

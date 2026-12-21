@@ -12,6 +12,7 @@ import {
 } from "@/Backend/DB/models";
 import { buildSignedMetaMediaUrl, getWorkspaceMediaAssets } from "@/Backend/Media/storage";
 import { MetaApiError, metaGraphFetch, MetaHost } from "@/Backend/Meta/graphClient";
+import { processIncomingCommentAutomation } from "@/Backend/Meta/automation";
 import { decryptSecret } from "@/Backend/Security/crypto";
 import { safeLog } from "@/Backend/Security/logger";
 
@@ -58,6 +59,10 @@ export interface SerializedInboxThread {
   lastMessageAt: string;
   unreadCount: number;
   isRead: boolean;
+  status: "open" | "pending" | "resolved";
+  assignedToUserId: string | null;
+  assignedToName: string | null;
+  tags: string[];
   messagingWindowExpiresAt?: string | null;
   canReplyWithinWindow: boolean;
 }
@@ -102,6 +107,10 @@ function serializeThread(
     lastMessageAt: doc.lastMessageAt.toISOString(),
     unreadCount: doc.unreadCount || 0,
     isRead: doc.isRead,
+    status: doc.status ?? "open",
+    assignedToUserId: doc.assignedToUserId ?? null,
+    assignedToName: doc.assignedToName ?? null,
+    tags: Array.isArray(doc.tags) ? doc.tags : [],
     messagingWindowExpiresAt: windowExp,
     canReplyWithinWindow,
   };
@@ -1601,7 +1610,19 @@ export async function processMetaWebhookEvent(params: {
               val.created_time ? val.created_time * 1000 : Date.now()
             ),
           });
-          if (res.inserted) processed += 1;
+          if (res.inserted) {
+            processed += 1;
+            if (!isOwn) {
+              void processIncomingCommentAutomation({
+                workspaceId: conn.workspaceId.toHexString(),
+                connection: conn,
+                platform: "facebook",
+                externalPostId: val.post_id,
+                commentId: val.comment_id,
+                commentText: val.message || "",
+              }).catch(() => {});
+            }
+          }
         }
 
         if (
@@ -1634,7 +1655,19 @@ export async function processMetaWebhookEvent(params: {
               val.created_time ? val.created_time * 1000 : Date.now()
             ),
           });
-          if (res.inserted) processed += 1;
+          if (res.inserted) {
+            processed += 1;
+            if (!isOwn) {
+              void processIncomingCommentAutomation({
+                workspaceId: conn.workspaceId.toHexString(),
+                connection: conn,
+                platform: "instagram",
+                externalPostId: val.media.id,
+                commentId: val.id,
+                commentText: val.text || "",
+              }).catch(() => {});
+            }
+          }
         }
       }
     }

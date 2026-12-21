@@ -3,15 +3,19 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
+  BookmarkCheck,
   Check,
   Clock,
   Copy,
   ImagePlus,
   Loader2,
   MessageCircle,
+  Plus,
   RefreshCw,
   Search,
   Send,
+  Tag,
+  UserCheck,
   Webhook,
   X,
 } from "lucide-react";
@@ -19,6 +23,8 @@ import type {
   SerializedInboxMessage,
   SerializedInboxThread,
 } from "@/Backend/Meta/inbox";
+import type { InboxSavedReply } from "@/Backend/Meta/inboxUpgrades";
+import type { WorkspaceTeamMember } from "@/Backend/Publisher/approvals";
 
 interface PlatformMessagesModalProps {
   open: boolean;
@@ -96,6 +102,13 @@ export default function PlatformMessagesModal({
   const [webhookStatus, setWebhookStatus] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const [savedReplies, setSavedReplies] = useState<InboxSavedReply[]>([]);
+  const [teamMembers, setTeamMembers] = useState<WorkspaceTeamMember[]>([]);
+  const [showSavedReplies, setShowSavedReplies] = useState(false);
+  const [newReplyTitle, setNewReplyTitle] = useState("");
+  const [tagInput, setTagInput] = useState("");
+  const [savingMeta, setSavingMeta] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const selectedIdRef = useRef<string | null>(null);
@@ -103,6 +116,103 @@ export default function PlatformMessagesModal({
   useEffect(() => {
     selectedIdRef.current = selectedThreadId;
   }, [selectedThreadId]);
+
+  const loadSavedRepliesAndTeam = useCallback(async () => {
+    if (!open) return;
+    try {
+      const res = await fetch("/api/integrations/meta/inbox/saved-replies", {
+        cache: "no-store",
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        replies?: InboxSavedReply[];
+        teamMembers?: WorkspaceTeamMember[];
+      };
+      if (data.ok) {
+        setSavedReplies(data.replies || []);
+        setTeamMembers(data.teamMembers || []);
+      }
+    } catch {
+      // ignore
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    fetch("/api/integrations/meta/inbox/saved-replies", {
+      cache: "no-store",
+    })
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; replies?: InboxSavedReply[]; teamMembers?: WorkspaceTeamMember[] }) => {
+        if (!active || !data.ok) return;
+        setSavedReplies(data.replies || []);
+        setTeamMembers(data.teamMembers || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  const updateThreadMeta = async (patch: {
+    status?: "open" | "pending" | "resolved";
+    assignedToUserId?: string | null;
+    assignedToName?: string | null;
+    tags?: string[];
+  }) => {
+    if (!activeThread) return;
+    setSavingMeta(true);
+    try {
+      const res = await fetch(
+        `/api/integrations/meta/inbox/${encodeURIComponent(activeThread.id)}/meta`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(patch),
+        }
+      );
+      if (res.ok) {
+        const updated: SerializedInboxThread = {
+          ...activeThread,
+          ...(patch.status !== undefined ? { status: patch.status } : {}),
+          ...(patch.assignedToUserId !== undefined
+            ? {
+                assignedToUserId: patch.assignedToUserId,
+                assignedToName: patch.assignedToName ?? null,
+              }
+            : {}),
+          ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+        };
+        setActiveThread(updated);
+        setThreads((prev) =>
+          prev.map((t) => (t.id === updated.id ? updated : t))
+        );
+      }
+    } finally {
+      setSavingMeta(false);
+    }
+  };
+
+  const handleSaveCurrentAsTemplate = async () => {
+    if (!replyText.trim() || !newReplyTitle.trim()) return;
+    try {
+      const res = await fetch("/api/integrations/meta/inbox/saved-replies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newReplyTitle.trim(),
+          body: replyText.trim(),
+        }),
+      });
+      if (res.ok) {
+        setNewReplyTitle("");
+        await loadSavedRepliesAndTeam();
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const loadThreads = useCallback(
     async (opts?: { sync?: boolean; silent?: boolean }) => {
@@ -608,26 +718,112 @@ export default function PlatformMessagesModal({
               </div>
             ) : (
               <>
-                <div className="px-4 py-3 border-b border-orange-100 bg-[#FFFBF7] flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#141210] truncate">
-                      {activeThread.participantName}
-                      {activeThread.participantUsername &&
-                        ` (@${activeThread.participantUsername})`}
+                <div className="px-4 py-3 border-b border-orange-100 bg-[#FFFBF7] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#141210] truncate">
+                        {activeThread.participantName}
+                        {activeThread.participantUsername &&
+                          ` (@${activeThread.participantUsername})`}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                        activeThread.canReplyWithinWindow
+                          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                          : "bg-red-50 text-red-700 border-red-200"
+                      }`}
+                    >
+                      <Clock className="w-3 h-3" />
+                      {activeThread.canReplyWithinWindow
+                        ? "24h Window Open"
+                        : "24h Window Closed"}
+                    </span>
+                  </div>
+
+                  {/* Status, Assignee, and Tags */}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <select
+                      aria-label="Conversation status"
+                      disabled={savingMeta}
+                      value={activeThread.status ?? "open"}
+                      onChange={(e) =>
+                        void updateThreadMeta({
+                          status: e.target.value as "open" | "pending" | "resolved",
+                        })
+                      }
+                      className="rounded-lg border border-orange-200 bg-white px-2 py-1 font-semibold text-[#141210]"
+                    >
+                      <option value="open">Open</option>
+                      <option value="pending">Pending</option>
+                      <option value="resolved">Resolved</option>
+                    </select>
+
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2 py-1">
+                      <UserCheck className="w-3 h-3 text-[#EA580C]" />
+                      <select
+                        aria-label="Assign conversation"
+                        disabled={savingMeta}
+                        value={activeThread.assignedToUserId ?? ""}
+                        onChange={(e) => {
+                          const uid = e.target.value || null;
+                          const member = teamMembers.find((m) => m.userId === uid);
+                          void updateThreadMeta({
+                            assignedToUserId: uid,
+                            assignedToName: member?.name ?? null,
+                          });
+                        }}
+                        className="bg-transparent font-medium text-[#141210] outline-none"
+                      >
+                        <option value="">Unassigned</option>
+                        {teamMembers.map((m) => (
+                          <option key={m.userId} value={m.userId}>
+                            {m.name} ({m.role})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1">
+                      {(activeThread.tags ?? []).map((t) => (
+                        <span
+                          key={t}
+                          className="inline-flex items-center gap-1 rounded-full bg-orange-50 border border-orange-200 px-2 py-0.5 text-[10px] font-semibold text-[#EA580C]"
+                        >
+                          <Tag className="w-2.5 h-2.5" />
+                          {t}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void updateThreadMeta({
+                                tags: (activeThread.tags ?? []).filter((x) => x !== t),
+                              })
+                            }
+                            className="hover:text-red-600 cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                      <input
+                        type="text"
+                        value={tagInput}
+                        onChange={(e) => setTagInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && tagInput.trim()) {
+                            e.preventDefault();
+                            const next = Array.from(
+                              new Set([...(activeThread.tags ?? []), tagInput.trim()])
+                            );
+                            setTagInput("");
+                            void updateThreadMeta({ tags: next });
+                          }
+                        }}
+                        placeholder="+ tag"
+                        className="w-16 rounded-lg border border-orange-200/80 bg-white px-2 py-0.5 text-[10px] outline-none focus:w-24 transition-all"
+                      />
                     </div>
                   </div>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                      activeThread.canReplyWithinWindow
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : "bg-red-50 text-red-700 border-red-200"
-                    }`}
-                  >
-                    <Clock className="w-3 h-3" />
-                    {activeThread.canReplyWithinWindow
-                      ? "24h Window Open"
-                      : "24h Window Closed"}
-                  </span>
                 </div>
 
                 <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
@@ -699,7 +895,77 @@ export default function PlatformMessagesModal({
                     </p>
                   )}
 
+                  {showSavedReplies && (
+                    <div className="rounded-xl border border-orange-200 bg-white p-2.5 space-y-2 text-[11px]">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-[#141210]">
+                          Saved Replies
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowSavedReplies(false)}
+                          className="text-stone-400 hover:text-stone-700 cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      {savedReplies.length === 0 ? (
+                        <p className="text-stone-500 text-[10px]">
+                          No saved replies yet. Type a reply below and save it as a template.
+                        </p>
+                      ) : (
+                        <div className="max-h-28 overflow-y-auto space-y-1">
+                          {savedReplies.map((sr) => (
+                            <button
+                              key={sr.id}
+                              type="button"
+                              onClick={() => {
+                                setReplyText(sr.body);
+                                setShowSavedReplies(false);
+                              }}
+                              className="w-full text-left rounded-lg border border-orange-100 hover:border-[#EA580C] px-2.5 py-1.5 cursor-pointer"
+                            >
+                              <div className="font-semibold text-[#141210]">
+                                {sr.title}
+                              </div>
+                              <div className="text-[10px] text-stone-500 truncate">
+                                {sr.body}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {replyText.trim() && (
+                        <div className="flex items-center gap-1.5 pt-1 border-t border-orange-100">
+                          <input
+                            type="text"
+                            value={newReplyTitle}
+                            onChange={(e) => setNewReplyTitle(e.target.value)}
+                            placeholder="Template title..."
+                            className="flex-1 rounded-lg border border-orange-200 px-2 py-1 text-[10px] outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveCurrentAsTemplate()}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#EA580C] px-2.5 py-1 text-[10px] font-semibold text-white cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Save
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowSavedReplies((v) => !v)}
+                      title="Saved Replies"
+                      className="p-2 rounded-xl bg-white border border-orange-200/80 text-stone-600 hover:border-[#EA580C] hover:text-[#EA580C] cursor-pointer"
+                    >
+                      <BookmarkCheck className="w-4 h-4" />
+                    </button>
                     <input
                       ref={fileInputRef}
                       type="file"

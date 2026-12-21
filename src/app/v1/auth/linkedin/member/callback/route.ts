@@ -4,17 +4,17 @@ import {
   UnauthorizedError,
 } from "@/Backend/Auth/workspaceSession";
 import { getPublicAppOrigin, getRequestOrigin } from "@/Backend/Config/env";
-import { recordLinkedInAuditEvent } from "@/Backend/lib/linkedin/audit";
-import { consumeLinkedInOAuthState } from "@/Backend/lib/linkedin/auth";
-import { exchangeCodeForToken } from "@/Backend/lib/linkedin/client";
-import { getMemberPersonUrn } from "@/Backend/lib/linkedin/community";
+import { recordLinkedInAuditEvent } from "@/Backend/LinkedIn/audit";
+import { consumeLinkedInOAuthState } from "@/Backend/LinkedIn/auth";
+import { exchangeCodeForToken } from "@/Backend/LinkedIn/client";
+import { getMemberPersonUrn } from "@/Backend/LinkedIn/community";
 import {
   isLinkedInMemberEnabled,
   resolveLinkedInAppConfig,
-} from "@/Backend/lib/linkedin/config";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
-import { linkedInStore } from "@/Backend/lib/linkedin/store";
+} from "@/Backend/LinkedIn/config";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
+import { linkedInStore } from "@/Backend/LinkedIn/store";
 import { encryptSecret } from "@/Backend/Security/crypto";
 import { safeLog } from "@/Backend/Security/logger";
 

@@ -1,6 +1,6 @@
 import { Collection, Db, ObjectId } from "mongodb";
 import { getPlatformDb } from "@/Backend/DB/mongodb";
-import type { LinkedInAppKey } from "@/Backend/lib/linkedin/config";
+import type { LinkedInAppKey } from "@/Backend/LinkedIn/config";
 
 export type LinkedInConnectionStatus =
   | "connected"

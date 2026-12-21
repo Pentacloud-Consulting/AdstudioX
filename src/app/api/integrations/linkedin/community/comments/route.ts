@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
-import { requireLinkedInContext } from "@/Backend/lib/linkedin/context";
-import { assertCan } from "@/Backend/lib/linkedin/policy";
-import { linkedInRouteError } from "@/Backend/lib/linkedin/route-utils";
+import { requireLinkedInContext } from "@/Backend/LinkedIn/context";
+import { assertCan } from "@/Backend/LinkedIn/policy";
+import { linkedInRouteError } from "@/Backend/LinkedIn/route-utils";
 import {
   createPostCommentForClient,
   deletePostCommentForClient,
   getPostCommentsForClient,
   LinkedInCommunityError,
   updatePostCommentForClient,
-} from "@/Backend/lib/linkedin/community";
+} from "@/Backend/LinkedIn/community";
 
 function handleError(err: unknown, op: string) {
   if (err instanceof LinkedInCommunityError) {
