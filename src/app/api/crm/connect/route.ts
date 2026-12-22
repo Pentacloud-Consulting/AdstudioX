@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { requireWorkspaceSession } from "@/Backend/Auth/workspaceSession";
 import { getRequestOrigin } from "@/Backend/Config/env";
 import {
-  buildHubSpotAuthUrl,
-  buildZohoAuthUrl,
+  buildWorkspaceHubSpotAuthUrl,
+  buildWorkspaceZohoAuthUrl,
   createCrmOAuthState,
   CrmServiceError,
-  resolveHubSpotConfig,
-  resolveZohoConfig,
+  resolveWorkspaceHubSpotConfig,
+  resolveWorkspaceZohoConfig,
   type CrmProvider,
 } from "@/Backend/CRM";
 import { handleApiError } from "@/Backend/Meta/httpError";
@@ -27,32 +27,53 @@ export async function GET(request: Request) {
     }
 
     const origin = getRequestOrigin(request);
-    const region = url.searchParams.get("region")?.toLowerCase() || "in";
+    const requestedRegion = url.searchParams.get("region")?.toLowerCase() || undefined;
 
-    const redirectUri =
-      provider === "hubspot"
-        ? resolveHubSpotConfig(origin).redirectUri
-        : resolveZohoConfig(origin, region).redirectUri;
+    if (provider === "hubspot") {
+      const cfg = await resolveWorkspaceHubSpotConfig(ctx.workspaceId, origin);
+      const state = await createCrmOAuthState({
+        workspaceId: ctx.workspaceId,
+        userId: ctx.userId,
+        provider: "hubspot",
+        redirectUri: cfg.redirectUri,
+      });
+      const { authUrl } = await buildWorkspaceHubSpotAuthUrl(
+        ctx.workspaceId,
+        state,
+        origin
+      );
+      return NextResponse.redirect(authUrl);
+    }
 
+    const zohoCfg = await resolveWorkspaceZohoConfig(
+      ctx.workspaceId,
+      origin,
+      requestedRegion
+    );
     const state = await createCrmOAuthState({
       workspaceId: ctx.workspaceId,
       userId: ctx.userId,
-      provider,
-      redirectUri,
-      region: provider === "zoho" ? region : undefined,
+      provider: "zoho",
+      redirectUri: zohoCfg.redirectUri,
+      region: zohoCfg.region,
     });
-
-    const authUrl =
-      provider === "hubspot"
-        ? buildHubSpotAuthUrl(state, origin)
-        : buildZohoAuthUrl(state, origin, region);
-
+    const { authUrl } = await buildWorkspaceZohoAuthUrl(
+      ctx.workspaceId,
+      state,
+      origin,
+      zohoCfg.region
+    );
     return NextResponse.redirect(authUrl);
   } catch (err) {
     if (err instanceof CrmServiceError) {
-      return NextResponse.json(
-        { ok: false, code: err.code, error: err.message },
-        { status: err.status }
+      const url = new URL(request.url);
+      const origin = getRequestOrigin(request);
+      return NextResponse.redirect(
+        `${origin}/dashboard?tab=audiences&crmError=${encodeURIComponent(
+          err.message
+        )}&crmProvider=${encodeURIComponent(
+          url.searchParams.get("provider") || ""
+        )}`
       );
     }
     return handleApiError(err, "crm.connect.get");

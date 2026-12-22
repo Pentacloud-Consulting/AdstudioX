@@ -12,10 +12,15 @@ import { fetchHubSpotListEmailsInMemory } from "./hubspot.service";
 import { fetchZohoListEmailsInMemory } from "./zoho.service";
 import { recordCrmSyncHistory } from "./crm.store";
 import {
+  getMappedZapierAudience,
+  saveMappedZapierAudience,
+} from "./zapier.store";
+import {
   CrmServiceError,
   type CrmAudienceSyncResult,
   type CrmProvider,
   type CrmSyncDestination,
+  type CrmSyncSource,
 } from "./crm.types";
 
 /**
@@ -104,11 +109,24 @@ async function syncHashesToMetaCustomAudience(params: {
     );
   }
 
+  const { succeeded, failed } = await uploadHashesToMetaAudience(
+    token,
+    audienceId,
+    params.hashes
+  );
+  return { audienceId, succeeded, failed };
+}
+
+async function uploadHashesToMetaAudience(
+  token: string,
+  audienceId: string,
+  hashes: string[]
+): Promise<{ succeeded: number; failed: number }> {
   let succeeded = 0;
   let failed = 0;
   const chunkSize = 1000;
-  for (let i = 0; i < params.hashes.length; i += chunkSize) {
-    const chunk = params.hashes.slice(i, i + chunkSize);
+  for (let i = 0; i < hashes.length; i += chunkSize) {
+    const chunk = hashes.slice(i, i + chunkSize);
     try {
       const upload = await metaGraphFetch<{ num_received?: number; num_invalid_entries?: number }>(
         `/${encodeURIComponent(audienceId)}/users`,
@@ -131,8 +149,56 @@ async function syncHashesToMetaCustomAudience(params: {
       failed += chunk.length;
     }
   }
+  return { succeeded, failed };
+}
 
-  return { audienceId, succeeded, failed };
+async function pushEmailsToAdPlatform(params: {
+  workspaceId: string;
+  emails: string[];
+  hashes: string[];
+  destination: CrmSyncDestination;
+  adAccountId: string;
+  audienceName: string;
+}): Promise<{ remoteAudienceId: string; succeededCount: number; failedCount: number }> {
+  if (params.destination === "meta") {
+    const res = await syncHashesToMetaCustomAudience({
+      workspaceId: params.workspaceId,
+      adAccountId: params.adAccountId,
+      audienceName: params.audienceName,
+      hashes: params.hashes,
+    });
+    return {
+      remoteAudienceId: res.audienceId,
+      succeededCount: res.succeeded,
+      failedCount: res.failed,
+    };
+  }
+
+  const { segmentId } = await createAudienceForClient({
+    workspaceId: params.workspaceId,
+    adAccountId: params.adAccountId,
+    audienceName: params.audienceName,
+    audienceType: "contact_list",
+  });
+  let succeededCount = 0;
+  let failedCount = 0;
+  // Note: LinkedIn addUsersChunkForClient hashes emails internally, so we pass raw emails in memory chunks
+  for (let i = 0; i < params.emails.length; i += 1000) {
+    const chunk = params.emails.slice(i, i + 1000);
+    const res = await addUsersChunkForClient({
+      workspaceId: params.workspaceId,
+      adAccountId: params.adAccountId,
+      segmentId,
+      emails: chunk,
+    });
+    succeededCount += res.succeeded;
+    failedCount += res.failed;
+  }
+  return {
+    remoteAudienceId: segmentId,
+    succeededCount,
+    failedCount,
+  };
 }
 
 export async function syncCrmListToAudience(params: {
@@ -176,41 +242,15 @@ export async function syncCrmListToAudience(params: {
   }
 
   // 3. Push hashed audience to Meta or LinkedIn
-  let remoteAudienceId = "";
-  let succeededCount = 0;
-  let failedCount = 0;
-
-  if (params.destination === "meta") {
-    const res = await syncHashesToMetaCustomAudience({
+  const { remoteAudienceId, succeededCount, failedCount } =
+    await pushEmailsToAdPlatform({
       workspaceId: params.workspaceId,
-      adAccountId: params.adAccountId,
-      audienceName,
+      emails: rawEmails,
       hashes,
-    });
-    remoteAudienceId = res.audienceId;
-    succeededCount = res.succeeded;
-    failedCount = res.failed;
-  } else {
-    const { segmentId } = await createAudienceForClient({
-      workspaceId: params.workspaceId,
+      destination: params.destination,
       adAccountId: params.adAccountId,
       audienceName,
-      audienceType: "contact_list",
     });
-    remoteAudienceId = segmentId;
-    // Note: LinkedIn addUsersChunkForClient hashes emails internally, so we pass rawEmails in memory chunks
-    for (let i = 0; i < rawEmails.length; i += 1000) {
-      const chunk = rawEmails.slice(i, i + 1000);
-      const res = await addUsersChunkForClient({
-        workspaceId: params.workspaceId,
-        adAccountId: params.adAccountId,
-        segmentId,
-        emails: chunk,
-      });
-      succeededCount += res.succeeded;
-      failedCount += res.failed;
-    }
-  }
 
   const result: CrmAudienceSyncResult = {
     provider: params.provider,
@@ -249,3 +289,223 @@ export async function syncCrmListToAudience(params: {
   return result;
 }
 
+
+/**
+ * Zapier path: emails arrive in the request body, are hashed in memory and
+ * pushed straight to Meta / LinkedIn. Nothing but counts and audience IDs is
+ * stored. Repeated Zap runs append to the same remote audience.
+ */
+export async function syncEmailsToAudience(params: {
+  workspaceId: string;
+  emails: string[];
+  destination: CrmSyncDestination;
+  adAccountId: string;
+  audienceName: string;
+  existingAudienceId?: string;
+}): Promise<CrmAudienceSyncResult> {
+  const adAccountId = params.adAccountId.trim();
+  const audienceName = params.audienceName.trim();
+  if (!adAccountId || !audienceName) {
+    throw new CrmServiceError(
+      400,
+      "invalid_request",
+      "adAccountId and audienceName are required."
+    );
+  }
+
+  const { hashes, skippedInvalid } = hashEmailsInMemory(params.emails);
+  if (hashes.length === 0) {
+    throw new CrmServiceError(
+      400,
+      "invalid_request",
+      "No valid email addresses were received."
+    );
+  }
+
+  const mappedId =
+    params.existingAudienceId?.trim() ||
+    (await getMappedZapierAudience({
+      workspaceId: params.workspaceId,
+      destination: params.destination,
+      adAccountId,
+      audienceName,
+    }));
+
+  let remoteAudienceId = mappedId ?? "";
+  let succeededCount = 0;
+  let failedCount = 0;
+
+  if (params.destination === "meta") {
+    if (mappedId) {
+      const token = await resolveMetaAdsToken(params.workspaceId);
+      if (!token) {
+        throw new CrmServiceError(
+          400,
+          "destination_not_connected",
+          "Meta Ad Account token is not connected. Connect Meta Ads under Social Integrations first."
+        );
+      }
+      const res = await uploadHashesToMetaAudience(token, mappedId, hashes);
+      succeededCount = res.succeeded;
+      failedCount = res.failed;
+    } else {
+      const res = await syncHashesToMetaCustomAudience({
+        workspaceId: params.workspaceId,
+        adAccountId,
+        audienceName,
+        hashes,
+      });
+      remoteAudienceId = res.audienceId;
+      succeededCount = res.succeeded;
+      failedCount = res.failed;
+    }
+  } else {
+    if (!mappedId) {
+      const { segmentId } = await createAudienceForClient({
+        workspaceId: params.workspaceId,
+        adAccountId,
+        audienceName,
+        audienceType: "contact_list",
+      });
+      remoteAudienceId = segmentId;
+    }
+    // LinkedIn helper hashes internally, so raw emails stay in memory only.
+    for (let i = 0; i < params.emails.length; i += 1000) {
+      const res = await addUsersChunkForClient({
+        workspaceId: params.workspaceId,
+        adAccountId,
+        segmentId: remoteAudienceId,
+        emails: params.emails.slice(i, i + 1000),
+      });
+      succeededCount += res.succeeded;
+      failedCount += res.failed;
+    }
+  }
+
+  if (!mappedId && remoteAudienceId) {
+    try {
+      await saveMappedZapierAudience({
+        workspaceId: params.workspaceId,
+        destination: params.destination,
+        adAccountId,
+        audienceName,
+        remoteAudienceId,
+      });
+    } catch {
+      // Non-fatal: next run will simply create a fresh audience.
+    }
+  }
+
+  const result: CrmAudienceSyncResult = {
+    provider: "zapier",
+    destination: params.destination,
+    audienceName,
+    remoteAudienceId,
+    fetchedCount: params.emails.length,
+    validHashedCount: hashes.length,
+    skippedInvalidCount: skippedInvalid,
+    succeededCount,
+    failedCount,
+    syncedAt: new Date().toISOString(),
+  };
+
+  try {
+    await recordCrmSyncHistory({
+      workspaceId: params.workspaceId,
+      provider: "zapier",
+      listId: "zapier",
+      destination: result.destination,
+      adAccountId,
+      audienceName: result.audienceName,
+      remoteAudienceId: result.remoteAudienceId,
+      fetchedCount: result.fetchedCount,
+      validHashedCount: result.validHashedCount,
+      skippedInvalidCount: result.skippedInvalidCount,
+      succeededCount: result.succeededCount,
+      failedCount: result.failedCount,
+      syncedAt: result.syncedAt,
+    });
+  } catch {
+    // Non-fatal metadata log.
+  }
+
+  return result;
+}
+
+/**
+ * Syncs an already-imported CRM report's email list to Meta Custom Audiences
+ * or LinkedIn Matched Audiences, hashing emails in memory before upload.
+ */
+export async function syncDirectEmailsToAudience(params: {
+  workspaceId: string;
+  provider: CrmSyncSource;
+  reportId: string;
+  emails: string[];
+  destination: CrmSyncDestination;
+  adAccountId: string;
+  audienceName: string;
+}): Promise<CrmAudienceSyncResult> {
+  const adAccountId = params.adAccountId.trim();
+  const audienceName = params.audienceName.trim();
+  if (!adAccountId || !audienceName) {
+    throw new CrmServiceError(
+      400,
+      "invalid_request",
+      "adAccountId and audienceName are required."
+    );
+  }
+
+  const { hashes, skippedInvalid } = hashEmailsInMemory(params.emails);
+  if (hashes.length === 0) {
+    throw new CrmServiceError(
+      400,
+      "invalid_request",
+      "No valid email addresses were found in the imported CRM report."
+    );
+  }
+
+  const { remoteAudienceId, succeededCount, failedCount } =
+    await pushEmailsToAdPlatform({
+      workspaceId: params.workspaceId,
+      emails: params.emails,
+      hashes,
+      destination: params.destination,
+      adAccountId,
+      audienceName,
+    });
+
+  const result: CrmAudienceSyncResult = {
+    provider: params.provider,
+    destination: params.destination,
+    audienceName,
+    remoteAudienceId,
+    fetchedCount: params.emails.length,
+    validHashedCount: hashes.length,
+    skippedInvalidCount: skippedInvalid,
+    succeededCount,
+    failedCount,
+    syncedAt: new Date().toISOString(),
+  };
+
+  try {
+    await recordCrmSyncHistory({
+      workspaceId: params.workspaceId,
+      provider: params.provider,
+      listId: params.reportId,
+      destination: result.destination,
+      adAccountId,
+      audienceName: result.audienceName,
+      remoteAudienceId: result.remoteAudienceId,
+      fetchedCount: result.fetchedCount,
+      validHashedCount: result.validHashedCount,
+      skippedInvalidCount: result.skippedInvalidCount,
+      succeededCount: result.succeededCount,
+      failedCount: result.failedCount,
+      syncedAt: result.syncedAt,
+    });
+  } catch {
+    // Non-fatal metadata log.
+  }
+
+  return result;
+}

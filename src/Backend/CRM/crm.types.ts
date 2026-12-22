@@ -2,7 +2,23 @@ export type CrmProvider = "hubspot" | "zoho";
 
 export type CrmSyncDestination = "meta" | "linkedin";
 
+/** Where contacts came from: a connected CRM (OAuth), Zapier webhook, or CSV upload. */
+export type CrmSyncSource = CrmProvider | "zapier" | "csv";
+
 export type CrmConnectionStatus = "connected" | "needs_reconnect" | "disconnected";
+
+export type CrmConfigSource = "workspace" | "env" | "none";
+
+export interface CrmAppConfigDoc {
+  workspaceId: string;
+  provider: CrmProvider;
+  clientId: string;
+  encryptedClientSecret: string;
+  region?: string | null;
+  updatedByUserId: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export interface CrmPublicConnection {
   provider: CrmProvider;
@@ -12,8 +28,85 @@ export interface CrmPublicConnection {
   connectedAt: string | null;
   updatedAt: string | null;
   configured: boolean;
+  configSource?: CrmConfigSource;
+  clientIdPreview?: string | null;
   region?: string | null;
   lastError?: string | null;
+}
+
+export type CrmReportType =
+  | "owner_rep"
+  | "list"
+  | "custom_view"
+  | "crm_report"
+  | "zapier"
+  | "csv_file"
+  | "all";
+
+export type CrmImportSourceKind = "crm_report" | "csv_file" | "zapier";
+
+export interface CrmReportDescriptor {
+  reportId: string;
+  provider: CrmSyncSource;
+  reportName: string;
+  reportType: CrmReportType;
+  leadCount: number | null;
+  subtitle?: string;
+  importedCount?: number;
+  lastImportedAt?: string | null;
+}
+
+export interface CrmFieldDefinition {
+  key: string;
+  label: string;
+  type?: string;
+  sampleValue?: string;
+}
+
+export interface CrmImportedLeadRecord {
+  id: string;
+  workspaceId: string;
+  provider: CrmSyncSource;
+  sourceKind?: CrmImportSourceKind;
+  reportId: string;
+  reportName: string;
+  externalLeadId: string;
+  email?: string | null;
+  displayName?: string | null;
+  fields: Record<string, string>;
+  importedAt: string;
+  updatedAt: string;
+}
+
+export interface CrmReportImportRecord {
+  id: string;
+  workspaceId: string;
+  provider: CrmSyncSource;
+  sourceKind?: CrmImportSourceKind;
+  reportId: string;
+  reportName: string;
+  reportType: CrmReportType;
+  importedCount: number;
+  availableFields: CrmFieldDefinition[];
+  selectedColumns: string[];
+  lastSyncedAt: string;
+  updatedAt: string;
+}
+
+export interface CrmImportHistoryRecord {
+  id: string;
+  workspaceId: string;
+  provider: CrmSyncSource;
+  sourceKind: CrmImportSourceKind;
+  reportId: string;
+  reportName: string;
+  reportType: CrmReportType;
+  totalFetched: number;
+  insertedCount: number;
+  updatedCount: number;
+  duplicateCount: number;
+  skippedInvalidCount: number;
+  importedAt: string;
 }
 
 export interface CrmContactList {
@@ -52,7 +145,7 @@ export interface CrmConnectionDoc {
 }
 
 export interface CrmAudienceSyncResult {
-  provider: CrmProvider;
+  provider: CrmSyncSource;
   destination: CrmSyncDestination;
   audienceName: string;
   remoteAudienceId: string;
@@ -70,7 +163,7 @@ export interface CrmAudienceSyncResult {
 export interface CrmSyncHistoryRecord {
   id: string;
   workspaceId: string;
-  provider: CrmProvider;
+  provider: CrmSyncSource;
   listId: string;
   destination: CrmSyncDestination;
   adAccountId: string;
@@ -93,7 +186,9 @@ export class CrmServiceError extends Error {
     | "token_expired"
     | "provider_rejected"
     | "destination_not_connected"
-    | "invalid_request";
+    | "invalid_request"
+    | "unauthorized"
+    | "rate_limited";
 
   constructor(
     status: number,

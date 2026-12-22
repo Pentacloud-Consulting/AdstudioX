@@ -12,8 +12,9 @@ import {
 
 const LOCAL_CALLBACK = "http://localhost:3000/api/crm/callback";
 const LIVE_CALLBACK = "https://adstudiox.com/api/crm/callback";
-const HUBSPOT_SCOPES = "crm.objects.contacts.read crm.lists.read";
-const ENV_TEMPLATE = `# HubSpot
+const HUBSPOT_SCOPES =
+  "crm.objects.contacts.read crm.lists.read crm.objects.owners.read crm.objects.leads.read";
+const ENV_TEMPLATE = `# Optional Server Defaults (users can also enter keys directly in UI per workspace)
 HUBSPOT_CLIENT_ID=your_hubspot_client_id
 HUBSPOT_CLIENT_SECRET=your_hubspot_client_secret
 
@@ -116,13 +117,8 @@ export default function CrmOAuthSetupGuide(): React.ReactElement {
       {open && (
         <div className="border-t border-orange-200/70 px-5 py-5 space-y-5 bg-white/70">
           <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-900 leading-relaxed">
-            <strong>Important (Zero Retention):</strong> Ye Client ID aur Client
-            Secret kisi customer ka data nahi hai — ye{" "}
-            <strong>AdStudioX ki apni OAuth App identity</strong> hai (bilkul
-            Google Drive / Meta / LinkedIn ki tarah). Ek baar server env mein
-            lagane ke baad har client apne khud ke HubSpot/Zoho account se login
-            karega. Koi bhi contact/email AdStudioX mein save nahi hota — sirf
-            in-memory SHA-256 hash hota hai.
+            <strong>Dynamic Per-Workspace Setup:</strong> Enter any HubSpot or Zoho App{" "}
+            <strong>Client ID</strong> &amp; <strong>Client Secret</strong> directly on the connector cards below (or set shared defaults in server <code>.env</code>). Disconnecting clears that provider&apos;s tokens, saved app keys, and imported report leads cleanly so you can connect any other CRM account without leftover state.
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

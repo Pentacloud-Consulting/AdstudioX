@@ -34,6 +34,7 @@ export async function GET(request: Request) {
   try {
     if (stored.provider === "hubspot") {
       const tokens = await exchangeHubSpotCode({
+        workspaceId: stored.workspaceId,
         code,
         redirectUri: stored.redirectUri,
       });
@@ -48,6 +49,7 @@ export async function GET(request: Request) {
       });
     } else {
       const tokens = await exchangeZohoCode({
+        workspaceId: stored.workspaceId,
         code,
         redirectUri: stored.redirectUri,
         region: stored.region,
