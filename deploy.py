@@ -56,7 +56,8 @@ if [ ! -d "{APP_DIR}/.git" ]; then
 fi
 
 cd "{APP_DIR}"
-git fetch origin
+git remote set-url origin "{REPO_URL}"
+GIT_TERMINAL_PROMPT=0 git fetch origin
 git reset --hard origin/main
 
 if [ "$(swapon --show | wc -l)" -eq 0 ] && [ ! -f /swapfile ]; then
