@@ -24,8 +24,6 @@ function verifyCronSecret(request: Request): { ok: boolean; status: number } {
   return { ok: true, status: 200 };
 }
 
-export { runLinkedInTokenRefresh };
-
 async function handleCron(request: Request) {
   const auth = verifyCronSecret(request);
   if (!auth.ok) {
