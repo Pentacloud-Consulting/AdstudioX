@@ -6,3 +6,4 @@ export * from "./sync.service";
 export * from "./zapier.store";
 export * from "./leadsImport.service";
 
+export * from "./audienceUpload.service";

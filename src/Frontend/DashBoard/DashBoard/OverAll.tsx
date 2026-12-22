@@ -29,7 +29,10 @@ import {
   CampaignCalendarPage,
 } from "@/Frontend/DashBoard/Campaigns";
 import { AssetsPage, TemplatesPage } from "@/Frontend/DashBoard/Creative Studio";
-import { CrmAudienceBuilderPage } from "@/Frontend/DashBoard/CRM";
+import {
+  AudienceUploadPage,
+  CrmAudienceBuilderPage,
+} from "@/Frontend/DashBoard/CRM";
 import {
   CHANNEL_META,
   CampaignsSection,
@@ -703,6 +706,13 @@ export default function OverAll() {
           {activeNav === "audiences" && (
             <CrmAudienceBuilderPage
               onOpenLinkedInBuilder={() => setActiveNav("linkedin")}
+            />
+          )}
+
+          {activeNav === "audience-upload" && (
+            <AudienceUploadPage
+              onOpenAudienceBuilder={() => setActiveNav("audiences")}
+              onOpenIntegration={(ch) => setActiveNav(ch)}
             />
           )}
 

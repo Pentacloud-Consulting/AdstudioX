@@ -21,6 +21,7 @@ import {
   Send,
   Settings,
   Share2,
+  UploadCloud,
   Users,
   X,
 } from "lucide-react";
@@ -35,6 +36,7 @@ export type DashboardNavId =
   | "assets"
   | "templates"
   | "audiences"
+  | "audience-upload"
   | "settings"
   | "meta"
   | "fb"
@@ -66,6 +68,7 @@ export const DASHBOARD_NAV_LABELS: Record<DashboardNavId, string[]> = {
   assets: ["Creative Studio", "Assets"],
   templates: ["Creative Studio", "Templates"],
   audiences: ["Growth & Insights", "Audience Builder"],
+  "audience-upload": ["Growth & Insights", "Audience Upload & Lookalike"],
   settings: ["Settings", "Workspace & BYOS"],
   meta: ["Social Integrations", "Meta"],
   fb: ["Social Integrations", "Meta", "Facebook"],
@@ -274,6 +277,7 @@ const INSIGHTS_OPTIONS: {
   { id: "channels", label: "Social Channels", icon: Radio },
   { id: "sentiment", label: "Sentiment Analysis", icon: MessageSquareHeart },
   { id: "audiences", label: "Audience Builder", icon: Users },
+  { id: "audience-upload", label: "Audience Upload", icon: UploadCloud },
 ];
 
 const CAMPAIGN_IDS = new Set<DashboardNavId>(CAMPAIGN_OPTIONS.map((i) => i.id));
