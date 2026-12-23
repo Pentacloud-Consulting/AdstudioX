@@ -25,6 +25,8 @@ import type { CrmSyncSource } from "@/Backend/CRM/crm.types";
 import {
   AudienceBuilderFetchModal,
   AudienceUploadResultModal,
+  LookalikeCreatedModal,
+  type LookalikeModalResult,
 } from "@/Frontend/Popup Messages/Audience Upload popup";
 
 interface CampaignAddDataPageProps {
@@ -116,6 +118,9 @@ export default function CampaignAddDataPage({
   const [country, setCountry] = useState("IN");
   const [ratioPercent, setRatioPercent] = useState(1);
   const [creatingLookalike, setCreatingLookalike] = useState(false);
+  const [lookalikeModalOpen, setLookalikeModalOpen] = useState(false);
+  const [lookalikeModalResult, setLookalikeModalResult] =
+    useState<LookalikeModalResult | null>(null);
   const [lookalikeError, setLookalikeError] = useState<string | null>(null);
   const [lookalikeSuccess, setLookalikeSuccess] = useState<string | null>(null);
 
@@ -361,8 +366,13 @@ export default function CampaignAddDataPage({
     e.preventDefault();
     if (!activeAccountId || !seedAudienceId || !lookalikeName.trim()) return;
     setCreatingLookalike(true);
+    setLookalikeModalOpen(true);
+    setLookalikeModalResult(null);
     setLookalikeError(null);
     setLookalikeSuccess(null);
+    const seedLabel =
+      (insights?.audiences ?? []).find((a) => a.id === seedAudienceId)?.name ??
+      null;
     try {
       const res = await fetch("/api/crm/audience-upload/lookalike", {
         method: "POST",
@@ -384,6 +394,10 @@ export default function CampaignAddDataPage({
         setLookalikeError(data.error || "Could not create Lookalike Audience.");
         return;
       }
+      setLookalikeModalResult({
+        ...data.lookalike,
+        seedName: seedLabel,
+      });
       setLookalikeSuccess(
         `Lookalike "${data.lookalike.name}" (${data.lookalike.ratioPercent}% ${data.lookalike.country}) created (ID: ${data.lookalike.id}).`
       );
@@ -1330,6 +1344,19 @@ export default function CampaignAddDataPage({
         error={fetchModalError}
         onSelectReport={(key) => setSelectedReportKey(key)}
         onClose={() => setFetchModalOpen(false)}
+      />
+
+      <LookalikeCreatedModal
+        open={lookalikeModalOpen}
+        loading={creatingLookalike}
+        lookalike={lookalikeModalResult}
+        ratioPercent={ratioPercent}
+        seedName={
+          customAudiences.find((a) => a.id === seedAudienceId)?.name ?? null
+        }
+        adAccountId={activeAccountId}
+        error={lookalikeError}
+        onClose={() => setLookalikeModalOpen(false)}
       />
 
       <AudienceUploadResultModal
