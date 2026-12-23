@@ -197,8 +197,7 @@ export default function CrmConnectorsCard({
           conn.provider === "zoho"
             ? conn.region || zohoRegionByProvider
             : undefined;
-        const showSetupForm =
-          !isConnected && (openSetup[conn.provider] || !conn.configured);
+        const showSetupForm = !isConnected && openSetup[conn.provider];
         const connectHref =
           conn.provider === "zoho"
             ? `/api/crm/connect?provider=zoho&region=${encodeURIComponent(
@@ -262,18 +261,20 @@ export default function CrmConnectorsCard({
                     Active Session
                   </span>
                 </div>
+              ) : conn.configSource && conn.configSource !== "none" ? (
+                <p className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
+                  <KeyRound className="w-3.5 h-3.5 text-[#EA580C]" />
+                  <span>
+                    {conn.configSource === "workspace"
+                      ? `Workspace App (${conn.clientIdPreview || "Configured"})`
+                      : "Server Default App (.env)"}
+                  </span>
+                </p>
               ) : (
-                conn.configSource &&
-                conn.configSource !== "none" && (
-                  <p className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
-                    <KeyRound className="w-3.5 h-3.5 text-[#EA580C]" />
-                    <span>
-                      {conn.configSource === "workspace"
-                        ? `Workspace App (${conn.clientIdPreview || "Configured"})`
-                        : "Server Default App (.env)"}
-                    </span>
-                  </p>
-                )
+                <p className="inline-flex items-center gap-1.5 text-[11px] text-stone-500">
+                  <KeyRound className="w-3.5 h-3.5 text-amber-600" />
+                  <span>OAuth keys not detected yet — click Enter App Keys or set .env.local</span>
+                </p>
               )}
 
               {setupMessage?.provider === conn.provider && (
@@ -297,20 +298,18 @@ export default function CrmConnectorsCard({
                     <span className="text-[11px] font-semibold text-[#141210]">
                       Configure {meta.label} OAuth App
                     </span>
-                    {conn.configured && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setOpenSetup((prev) => ({
-                            ...prev,
-                            [conn.provider]: false,
-                          }))
-                        }
-                        className="text-[10px] font-medium text-stone-500 hover:text-stone-700 cursor-pointer"
-                      >
-                        Close
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpenSetup((prev) => ({
+                          ...prev,
+                          [conn.provider]: false,
+                        }))
+                      }
+                      className="text-[10px] font-medium text-stone-500 hover:text-stone-700 cursor-pointer"
+                    >
+                      Close
+                    </button>
                   </div>
 
                   <p className="text-[10px] text-stone-500">{meta.docsHint}</p>
@@ -534,7 +533,7 @@ export default function CrmConnectorsCard({
                     onClick={() =>
                       setOpenSetup((prev) => ({
                         ...prev,
-                        [conn.provider]: true,
+                        [conn.provider]: !prev[conn.provider],
                       }))
                     }
                     className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
