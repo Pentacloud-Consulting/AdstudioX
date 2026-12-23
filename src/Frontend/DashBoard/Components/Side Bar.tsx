@@ -471,17 +471,14 @@ export default function SideBar({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/images/Logo/ax-logo.jpg"
+                src="/images/Logo/ax-logo.jpg?v=2"
                 alt="adstudioX logo"
-                className="w-8 h-8 rounded-xl object-contain bg-white border border-orange-200/80 p-0.5 shrink-0 shadow-[0_6px_16px_rgba(234,88,12,0.16)]"
+                className="w-8 h-8 object-contain mix-blend-multiply shrink-0"
               />
               {!isCollapsed && (
                 <div className="min-w-0">
                   <span className="block text-base font-semibold tracking-[-0.03em] text-[#141210] leading-tight truncate">
                     adstudio<span className="font-extrabold text-[#EA580C]">X</span>
-                  </span>
-                  <span className="block text-[10px] font-medium text-stone-400 truncate">
-                    Pentalcloud Studio
                   </span>
                 </div>
               )}

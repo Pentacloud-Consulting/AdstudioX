@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { plusJakartaSans } from "@/Frontend/Components/Font Style";
 import "./globals.css";
 
-const FAVICON_PATH = "/images/Logo/ax-logo.jpg";
+const FAVICON_PATH = "/images/Logo/ax-logo.jpg?v=2";
 
 export const metadata: Metadata = {
   title: "adstudioX | Pentalcloud Consulting",
