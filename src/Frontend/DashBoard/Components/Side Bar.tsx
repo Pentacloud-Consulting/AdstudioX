@@ -37,6 +37,7 @@ export type DashboardNavId =
   | "templates"
   | "audiences"
   | "audience-upload"
+  | "notifications"
   | "settings"
   | "meta"
   | "fb"
@@ -69,6 +70,7 @@ export const DASHBOARD_NAV_LABELS: Record<DashboardNavId, string[]> = {
   templates: ["Creative Studio", "Templates"],
   audiences: ["Growth & Insights", "Audience Builder"],
   "audience-upload": ["Growth & Insights", "Campaign Add Data"],
+  notifications: ["Dashboard", "Notifications"],
   settings: ["Settings", "Workspace & BYOS"],
   meta: ["Social Integrations", "Meta"],
   fb: ["Social Integrations", "Meta", "Facebook"],

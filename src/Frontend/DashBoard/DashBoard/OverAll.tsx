@@ -33,6 +33,7 @@ import {
   CampaignAddDataPage,
   CrmAudienceBuilderPage,
 } from "@/Frontend/DashBoard/CRM";
+import { NotificationsPage } from "@/Frontend/DashBoard/Notifications";
 import {
   CHANNEL_META,
   CampaignsSection,
@@ -431,6 +432,7 @@ export default function OverAll() {
           userName={user.name}
           userEmail={user.email}
           onLogout={handleLogout}
+          onOpenNotifications={() => setActiveNav("notifications")}
         />
 
         <main className="flex-1 p-5 lg:p-7 max-w-[1440px] w-full mx-auto space-y-6">
@@ -715,6 +717,8 @@ export default function OverAll() {
               onOpenIntegration={(ch) => setActiveNav(ch)}
             />
           )}
+
+          {activeNav === "notifications" && <NotificationsPage />}
 
           {(activeNav === "channels" ||
             activeNav === "sentiment" ||

@@ -20,6 +20,7 @@ import {
   updateMemberPostForClient,
   updateOrganizationPostForClient,
 } from "@/Backend/LinkedIn/community";
+import { notifyLinkedInPostPublished } from "@/Backend/Notifications/sync";
 
 function handleCommunityRouteError(err: unknown, op: string) {
   if (err instanceof LinkedInCommunityError) {
@@ -253,6 +254,14 @@ export async function POST(request: Request) {
       mediaRefs: article?.source ? [article.source] : [],
       status: asDraft ? "draft" : "published",
     });
+    if (!asDraft && !isMemberPost) {
+      await notifyLinkedInPostPublished({
+        workspaceId: clientId,
+        organizationId,
+        postUrn: result.postUrn,
+        text: commentary,
+      });
+    }
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     return handleCommunityRouteError(err, "posts POST");
@@ -357,6 +366,14 @@ export async function PATCH(request: Request) {
         event: body.lifecycleState === "PUBLISHED" ? "published" : "edited",
         commentary: newText,
       });
+      if (!isMemberPost && body.lifecycleState === "PUBLISHED") {
+        await notifyLinkedInPostPublished({
+          workspaceId: clientId,
+          organizationId,
+          postUrn,
+          text: newText ?? "",
+        });
+      }
     }
     return NextResponse.json({ ok: true });
   } catch (err) {

@@ -29,6 +29,7 @@ interface TopBarProps {
   userName: string;
   userEmail: string;
   onLogout: () => void;
+  onOpenNotifications?: () => void;
 }
 
 const NOTIFICATIONS = [
@@ -52,6 +53,7 @@ export default function TopBar({
   userName,
   userEmail,
   onLogout,
+  onOpenNotifications,
 }: TopBarProps) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -65,6 +67,15 @@ export default function TopBar({
   useEffect(() => {
     let active = true;
     const loadAlerts = () => {
+      fetch("/api/notifications", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data: { unreadCount?: number } | null) => {
+          if (!active || !data) return;
+          if (typeof data.unreadCount === "number") {
+            setUnreadInboxCount(data.unreadCount);
+          }
+        })
+        .catch(() => {});
       fetch("/api/integrations/meta/inbox?unreadOnly=1", { cache: "no-store" })
         .then((res) => (res.ok ? res.json() : null))
         .then(
@@ -75,7 +86,6 @@ export default function TopBar({
             } | null
           ) => {
             if (!active || !data) return;
-            setUnreadInboxCount(data.counts?.totalUnread ?? 0);
             setUnreadInboxAlerts((data.threads || []).slice(0, 4));
           }
         )
@@ -84,10 +94,12 @@ export default function TopBar({
     loadAlerts();
     const timer = setInterval(loadAlerts, 30000);
     window.addEventListener("adstudiox:inbox-changed", loadAlerts);
+    window.addEventListener("adstudiox:notifications-changed", loadAlerts);
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener("adstudiox:inbox-changed", loadAlerts);
+      window.removeEventListener("adstudiox:notifications-changed", loadAlerts);
     };
   }, []);
 
@@ -195,8 +207,13 @@ export default function TopBar({
             <button
               type="button"
               onClick={() => {
-                setNotifOpen((prev) => !prev);
                 setProfileOpen(false);
+                if (onOpenNotifications) {
+                  setNotifOpen(false);
+                  onOpenNotifications();
+                } else {
+                  setNotifOpen((prev) => !prev);
+                }
               }}
               aria-label="Notifications"
               className="relative w-9 h-9 rounded-xl bg-[#FFFBF7] border border-orange-200/80 hover:border-[#EA580C] flex items-center justify-center text-stone-600 hover:text-[#EA580C] transition-colors cursor-pointer"
