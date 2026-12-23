@@ -6,6 +6,7 @@ import {
   ArrowUpRight,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   RefreshCw,
   Send,
@@ -21,8 +22,12 @@ import type {
   AudienceUploadOutcome,
 } from "@/Backend/CRM/audienceUpload.service";
 import type { CrmSyncSource } from "@/Backend/CRM/crm.types";
+import {
+  AudienceBuilderFetchModal,
+  AudienceUploadResultModal,
+} from "@/Frontend/Popup Messages/Audience Upload popup";
 
-interface AudienceUploadPageProps {
+interface CampaignAddDataPageProps {
   onOpenAudienceBuilder: () => void;
   onOpenIntegration: (channel: "meta" | "linkedin") => void;
 }
@@ -77,13 +82,18 @@ function formatNum(val: number | null): string {
   return val.toLocaleString();
 }
 
-export default function AudienceUploadPage({
+export default function CampaignAddDataPage({
   onOpenAudienceBuilder,
   onOpenIntegration,
-}: AudienceUploadPageProps): React.ReactElement {
+}: CampaignAddDataPageProps): React.ReactElement {
   const [channel, setChannel] = useState<AudienceUploadChannel>("instagram");
   const [context, setContext] = useState<AudienceUploadContext | null>(null);
   const [loadingCtx, setLoadingCtx] = useState(true);
+  const [fetchingReports, setFetchingReports] = useState(false);
+  const [metaMenuOpen, setMetaMenuOpen] = useState(false);
+  const [fetchModalOpen, setFetchModalOpen] = useState(false);
+  const [fetchModalError, setFetchModalError] = useState<string | null>(null);
+  const [fetchNotice, setFetchNotice] = useState<string | null>(null);
   const [ctxError, setCtxError] = useState<string | null>(null);
 
   const [selectedReportKey, setSelectedReportKey] = useState("");
@@ -94,6 +104,8 @@ export default function AudienceUploadPage({
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<AudienceUploadOutcome | null>(null);
+  const [showResultModal, setShowResultModal] = useState(false);
+  const [refreshingModal, setRefreshingModal] = useState(false);
 
   const [insights, setInsights] = useState<AdManagerInsightsPayload | null>(null);
   const [loadingInsights, setLoadingInsights] = useState(false);
@@ -250,6 +262,52 @@ export default function AudienceUploadPage({
     };
   }, [channel, activeAccountId, isPlatformConnected]);
 
+  const handleFetchFromAudienceBuilder = async () => {
+    setFetchingReports(true);
+    setFetchModalOpen(true);
+    setFetchModalError(null);
+    setFetchNotice(null);
+    setCtxError(null);
+    try {
+      const res = await fetch("/api/crm/audience-upload", { cache: "no-store" });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        context?: AudienceUploadContext;
+        error?: string;
+      };
+      if (!res.ok || !data.ok || !data.context) {
+        const msg = data.error || "Could not fetch reports from Audience Builder.";
+        setCtxError(msg);
+        setFetchModalError(msg);
+        return;
+      }
+      setContext(data.context);
+      const reports = data.context.importedReports;
+      if (reports.length > 0) {
+        setSelectedReportKey((prev) =>
+          reports.some((r) => `${r.provider}::${r.reportId}` === prev)
+            ? prev
+            : `${reports[0].provider}::${reports[0].reportId}`
+        );
+        const totalLeads = reports.reduce(
+          (sum, r) => sum + (r.importedCount || 0),
+          0
+        );
+        setFetchNotice(
+          `Fetched ${reports.length} report${reports.length === 1 ? "" : "s"} (${totalLeads} leads) from Audience Builder.`
+        );
+      } else {
+        setFetchNotice("No imported reports found in Audience Builder yet.");
+      }
+    } catch {
+      const msg = "Network error fetching reports from Audience Builder.";
+      setCtxError(msg);
+      setFetchModalError(msg);
+    } finally {
+      setFetchingReports(false);
+    }
+  };
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedReportKey || !activeAccountId || !audienceName.trim()) return;
@@ -287,6 +345,7 @@ export default function AudienceUploadPage({
       }
       setUploadProgress(100);
       setOutcome(data.result);
+      setShowResultModal(true);
       setSeedAudienceId(data.result.audienceId);
       await loadInsights(channel, activeAccountId);
     } catch {
@@ -336,8 +395,62 @@ export default function AudienceUploadPage({
     }
   };
 
+  const handleRefreshModalVerification = async () => {
+    if (!outcome || !activeAccountId) return;
+    setRefreshingModal(true);
+    try {
+      const res = await fetch(
+        `/api/crm/audience-upload/insights?channel=${encodeURIComponent(outcome.channel)}&adAccountId=${encodeURIComponent(activeAccountId)}`,
+        { cache: "no-store" }
+      );
+      const data = (await res.json()) as {
+        ok?: boolean;
+        insights?: AdManagerInsightsPayload;
+      };
+      if (res.ok && data.ok && data.insights) {
+        setInsights(data.insights);
+        const match = data.insights.audiences.find(
+          (a) => a.id === outcome.audienceId
+        );
+        if (match) {
+          const matchRatePercent =
+            match.approximateLower !== null && outcome.uploadedCount > 0
+              ? Math.min(
+                  100,
+                  Math.round(
+                    (match.approximateLower / outcome.uploadedCount) * 100
+                  )
+                )
+              : null;
+          setOutcome({
+            ...outcome,
+            matchLowerBound: match.approximateLower,
+            matchUpperBound: match.approximateUpper,
+            matchRatePercent,
+            deliveryStatus: match.deliveryStatus,
+            operationStatus: match.operationStatus,
+          });
+        }
+      }
+    } finally {
+      setRefreshingModal(false);
+    }
+  };
+
   const customAudiences = (insights?.audiences ?? []).filter((a) => !a.isLookalike);
   const lookalikeAudiences = (insights?.audiences ?? []).filter((a) => a.isLookalike);
+  const numericMetaAccountId =
+    channel !== "linkedin" && activeAccountId
+      ? activeAccountId.replace(/^act_/i, "")
+      : "";
+  const tosUrlFromError = uploadError
+    ? uploadError.match(
+        /https:\/\/business\.facebook\.com\/ads\/manage\/customaudiences\/tos\/[^\s"]*/i
+      )?.[0] ||
+      (/custom audience terms/i.test(uploadError) && numericMetaAccountId
+        ? `https://business.facebook.com/ads/manage/customaudiences/tos/?act=${encodeURIComponent(numericMetaAccountId)}`
+        : null)
+    : null;
 
   return (
     <section className="rounded-[24px] bg-white border border-orange-200/80 p-6 sm:p-8 shadow-[0_12px_36px_-18px_rgba(234,88,12,0.16)] space-y-6">
@@ -348,7 +461,7 @@ export default function AudienceUploadPage({
             Growth &amp; Insights · Ad Manager Sync
           </span>
           <h1 className="text-2xl sm:text-3xl font-semibold text-[#141210]">
-            Audience Upload &amp; Lookalike
+            Campaign Add Data
           </h1>
           <p className="text-sm text-stone-500 mt-1">
             Send imported leads from Audience Builder to Instagram, Facebook, or LinkedIn Ad Manager, inspect match verification &amp; Lookalikes, and track live campaign spend.
@@ -380,7 +493,12 @@ export default function AudienceUploadPage({
               onClick={() => {
                 setChannel(tab.id);
                 setOutcome(null);
+                setUploadProgress(0);
+                setShowResultModal(false);
                 setUploadError(null);
+                setInsights(null);
+                setInsightsError(null);
+                setSeedAudienceId("");
                 setLookalikeError(null);
                 setLookalikeSuccess(null);
               }}
@@ -442,20 +560,108 @@ export default function AudienceUploadPage({
                   {CHANNEL_TABS.find((t) => t.id === channel)?.helper}
                 </p>
               </div>
-              {activeAccountId && (
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  disabled={loadingInsights}
-                  onClick={() => void loadInsights(channel, activeAccountId)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#EA580C] cursor-pointer"
+                  disabled={fetchingReports}
+                  onClick={() => void handleFetchFromAudienceBuilder()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-orange-300 bg-[#FFF9F4] px-3 py-1.5 text-[11px] font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer disabled:opacity-50"
                 >
-                  <RefreshCw
-                    className={`w-3 h-3 ${loadingInsights ? "animate-spin" : ""}`}
-                  />
-                  Refresh Ad Manager
+                  {fetchingReports ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <UploadCloud className="w-3 h-3" />
+                  )}
+                  Fetch from Audience Builder
                 </button>
-              )}
+                {activeAccountId && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={loadingInsights}
+                      onClick={() => void loadInsights(channel, activeAccountId)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-[#EA580C] cursor-pointer"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${loadingInsights ? "animate-spin" : ""}`}
+                      />
+                      Refresh Ad Manager
+                    </button>
+                    {numericMetaAccountId && (
+                      <div className="relative">
+                        <button
+                          type="button"
+                          onClick={() => setMetaMenuOpen((v) => !v)}
+                          aria-expanded={metaMenuOpen}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-orange-50 cursor-pointer"
+                        >
+                          <span>Meta Links</span>
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 text-[#EA580C] transition-transform ${
+                              metaMenuOpen ? "rotate-180" : ""
+                            }`}
+                          />
+                        </button>
+                        {metaMenuOpen && (
+                          <div
+                            className="absolute right-0 mt-1.5 w-52 rounded-xl border border-orange-200/90 bg-white shadow-lg py-1.5 z-30"
+                            onMouseLeave={() => setMetaMenuOpen(false)}
+                          >
+                            <a
+                              href={`https://adsmanager.facebook.com/adsmanager/audiences?act=${encodeURIComponent(numericMetaAccountId)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setMetaMenuOpen(false)}
+                              className="flex items-center justify-between px-3 py-2 text-[11px] font-medium text-stone-700 hover:bg-orange-50 hover:text-[#EA580C]"
+                            >
+                              <span>Meta Audiences</span>
+                              <ArrowUpRight className="w-3 h-3" />
+                            </a>
+                            <a
+                              href={`https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=${encodeURIComponent(numericMetaAccountId)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setMetaMenuOpen(false)}
+                              className="flex items-center justify-between px-3 py-2 text-[11px] font-medium text-stone-700 hover:bg-orange-50 hover:text-[#EA580C]"
+                            >
+                              <span>Meta Campaigns</span>
+                              <ArrowUpRight className="w-3 h-3" />
+                            </a>
+                            <a
+                              href={`https://business.facebook.com/ads/manage/customaudiences/tos/?act=${encodeURIComponent(numericMetaAccountId)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setMetaMenuOpen(false)}
+                              className="flex items-center justify-between px-3 py-2 text-[11px] font-medium text-stone-700 hover:bg-orange-50 hover:text-[#EA580C]"
+                            >
+                              <span>Custom Audience ToS</span>
+                              <ArrowUpRight className="w-3 h-3" />
+                            </a>
+                            <div className="my-1 border-t border-orange-100" />
+                            <a
+                              href="https://business.facebook.com/settings/ad-accounts"
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => setMetaMenuOpen(false)}
+                              className="flex items-center justify-between px-3 py-2 text-[11px] font-medium text-stone-700 hover:bg-orange-50 hover:text-[#EA580C]"
+                            >
+                              <span>Ad Account Settings</span>
+                              <ArrowUpRight className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
+
+            {fetchNotice && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-800">
+                {fetchNotice}
+              </div>
+            )}
 
             {context && context.importedReports.length === 0 ? (
               <div className="rounded-xl border border-dashed border-orange-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -548,8 +754,19 @@ export default function AudienceUploadPage({
             )}
 
             {uploadError && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-red-700">
-                {uploadError}
+              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-red-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <span className="break-words">{uploadError}</span>
+                {tosUrlFromError && (
+                  <a
+                    href={tosUrlFromError}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#EA580C] px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-95 shrink-0"
+                  >
+                    Accept Custom Audience Terms
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </a>
+                )}
               </div>
             )}
 
@@ -564,11 +781,20 @@ export default function AudienceUploadPage({
                       {outcome.audienceId})
                     </span>
                   </div>
-                  <span className="text-[11px] text-stone-500">
-                    {outcome.deliveryStatus ||
-                      outcome.operationStatus ||
-                      "Submitted to Ad Manager"}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] text-stone-500">
+                      {outcome.deliveryStatus ||
+                        outcome.operationStatus ||
+                        "Submitted to Ad Manager"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowResultModal(true)}
+                      className="rounded-lg border border-orange-200 bg-[#FFF9F4] px-2.5 py-1 text-[11px] font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                    >
+                      View Match Chart
+                    </button>
+                  </div>
                 </div>
 
                 {/* Bar Chart */}
@@ -657,13 +883,18 @@ export default function AudienceUploadPage({
                 ) : (
                   <Send className="w-3.5 h-3.5" />
                 )}
-                <span>{uploading ? "Uploading..." : "Send to Ad Manager"}</span>
+                <span>
+                  {uploading ? "Uploading..." : "Upload & Send to Ad Manager"}
+                </span>
               </button>
             </div>
           </form>
 
           {/* Step 2: Lookalike Audiences */}
-          <div className="rounded-2xl border border-orange-200/80 bg-[#FFFBF7] p-5 space-y-4 text-xs">
+          <div
+            id="lookalike-section"
+            className="rounded-2xl border border-orange-200/80 bg-[#FFFBF7] p-5 space-y-4 text-xs"
+          >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -677,6 +908,49 @@ export default function AudienceUploadPage({
                 </p>
               </div>
             </div>
+
+            {/* 3-Stage Visual Pipeline: Upload -> Matching -> Lookalike */}
+            {channel !== "linkedin" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="rounded-xl border border-orange-200/70 bg-white px-3.5 py-2.5">
+                  <p className="text-[10px] font-semibold uppercase text-stone-400">
+                    1. Uploaded (Custom)
+                  </p>
+                  <p className="text-base font-bold text-[#141210] mt-0.5">
+                    {customAudiences.length}
+                  </p>
+                  <p className="text-[10px] text-stone-500">
+                    Seed CRM audiences in Meta
+                  </p>
+                </div>
+                <div className="rounded-xl border border-orange-200/70 bg-white px-3.5 py-2.5">
+                  <p className="text-[10px] font-semibold uppercase text-stone-400">
+                    2. Matching (Verified)
+                  </p>
+                  <p className="text-base font-bold text-emerald-700 mt-0.5">
+                    {
+                      customAudiences.filter(
+                        (a) => a.approximateLower !== null && a.approximateLower > 0
+                      ).length
+                    }
+                  </p>
+                  <p className="text-[10px] text-stone-500">
+                    Ready / matched by Meta (24–48h)
+                  </p>
+                </div>
+                <div className="rounded-xl border border-orange-200/70 bg-white px-3.5 py-2.5">
+                  <p className="text-[10px] font-semibold uppercase text-stone-400">
+                    3. Lookalike Audiences
+                  </p>
+                  <p className="text-base font-bold text-[#EA580C] mt-0.5">
+                    {lookalikeAudiences.length}
+                  </p>
+                  <p className="text-[10px] text-stone-500">
+                    Similar users found by Meta
+                  </p>
+                </div>
+              </div>
+            )}
 
             {channel === "linkedin" ? (
               <div className="rounded-xl border border-orange-200/70 bg-white px-4 py-3 text-stone-600">
@@ -799,35 +1073,83 @@ export default function AudienceUploadPage({
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b border-orange-100 bg-[#FFF9F4] text-[10px] font-semibold uppercase text-stone-500">
-                          <th className="px-3 py-2">Lookalike Audience</th>
-                          <th className="px-3 py-2">Country / %</th>
-                          <th className="px-3 py-2">Estimated Reach</th>
+                          <th className="px-3 py-2">Audience / Source</th>
+                          <th className="px-3 py-2">Type / %</th>
+                          <th className="px-3 py-2">Estimated Size</th>
                           <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2">Date Created</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-orange-100/70">
-                        {lookalikeAudiences.map((la) => (
-                          <tr key={la.id}>
-                            <td className="px-3 py-2">
-                              <p className="font-semibold text-[#141210]">{la.name}</p>
-                              <p className="text-[10px] font-mono text-stone-500">
-                                ID: {la.id}
-                              </p>
-                            </td>
-                            <td className="px-3 py-2">
-                              {la.lookalikeCountry || "—"} ·{" "}
-                              {la.lookalikeRatio ? `${la.lookalikeRatio}%` : "—"}
-                            </td>
-                            <td className="px-3 py-2">
-                              {la.approximateLower !== null
-                                ? `${formatNum(la.approximateLower)} – ${formatNum(la.approximateUpper)}`
-                                : "Populating"}
-                            </td>
-                            <td className="px-3 py-2 text-stone-600">
-                              {la.deliveryStatus || la.operationStatus || "Active"}
-                            </td>
-                          </tr>
-                        ))}
+                        {lookalikeAudiences.map((la) => {
+                          const seedName = la.originAudienceId
+                            ? customAudiences.find(
+                                (c) => c.id === la.originAudienceId
+                              )?.name || la.originAudienceId
+                            : null;
+                          const isPopulatingFloor =
+                            la.approximateLower === 1000 &&
+                            la.approximateUpper === 1000;
+                          return (
+                            <tr key={la.id}>
+                              <td className="px-3 py-2.5">
+                                <p className="font-semibold text-[#141210]">
+                                  {la.name}
+                                </p>
+                                <p className="text-[10px] font-mono text-stone-500">
+                                  ID: {la.id}
+                                </p>
+                                {seedName && (
+                                  <p className="text-[10px] text-stone-400">
+                                    Seed: {seedName}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 whitespace-nowrap">
+                                <p className="font-medium text-stone-700">
+                                  Lookalike{" "}
+                                  {la.lookalikeRatio
+                                    ? `(${la.lookalikeRatio}%)`
+                                    : ""}
+                                </p>
+                                <p className="text-[10px] text-stone-400">
+                                  {la.lookalikeCountry || "All ad set locations"}
+                                </p>
+                              </td>
+                              <td className="px-3 py-2.5 whitespace-nowrap">
+                                {la.approximateLower === null
+                                  ? "See ad sets"
+                                  : isPopulatingFloor
+                                  ? "Populating (< 1,000)"
+                                  : `${formatNum(la.approximateLower)} – ${formatNum(la.approximateUpper)}`}
+                              </td>
+                              <td className="px-3 py-2.5">
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                  {la.deliveryStatus || "Active"}
+                                </span>
+                                {la.operationStatus && (
+                                  <p className="text-[10px] text-stone-400 mt-0.5">
+                                    {la.operationStatus}
+                                  </p>
+                                )}
+                              </td>
+                              <td className="px-3 py-2.5 text-[11px] text-stone-500 whitespace-nowrap">
+                                {la.createdAt
+                                  ? new Date(la.createdAt).toLocaleString(
+                                      undefined,
+                                      {
+                                        month: "short",
+                                        day: "numeric",
+                                        year: "numeric",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                      }
+                                    )
+                                  : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -894,6 +1216,37 @@ export default function AudienceUploadPage({
                     {formatMoney(insights.balance.spendCap, insights.balance.currency)}
                   </p>
                 </div>
+              </div>
+            )}
+
+            {!insights && !loadingInsights && !insightsError && (
+              <div className="rounded-xl border border-dashed border-orange-200 bg-white px-4 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-stone-600">
+                <span>
+                  {isPlatformConnected
+                    ? "Select an Ad Account above and click Refresh Ad Manager to pull live balance, spend, and Active/Inactive campaign reports."
+                    : `Connect your ${channel === "linkedin" ? "LinkedIn" : "Meta (FB / IG)"} Ads account to view live campaign status (Active / Paused / Inactive), balance, spend, reach, clicks, and leads right here.`}
+                </span>
+                {isPlatformConnected && activeAccountId ? (
+                  <button
+                    type="button"
+                    onClick={() => void loadInsights(channel, activeAccountId)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-[#FFF9F4] px-3 py-1.5 font-semibold text-[#EA580C] cursor-pointer shrink-0"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Load Live Reports
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenIntegration(channel === "linkedin" ? "linkedin" : "meta")
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#EA580C] px-3.5 py-2 text-white font-semibold cursor-pointer shrink-0"
+                  >
+                    Connect {channel === "linkedin" ? "LinkedIn" : "Meta"}
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -969,6 +1322,29 @@ export default function AudienceUploadPage({
           </div>
         </>
       )}
+
+      <AudienceBuilderFetchModal
+        open={fetchModalOpen}
+        loading={fetchingReports}
+        reports={context?.importedReports ?? []}
+        error={fetchModalError}
+        onSelectReport={(key) => setSelectedReportKey(key)}
+        onClose={() => setFetchModalOpen(false)}
+      />
+
+      <AudienceUploadResultModal
+        open={showResultModal}
+        outcome={outcome}
+        refreshing={refreshingModal}
+        onRefreshVerification={() => void handleRefreshModalVerification()}
+        onClose={() => setShowResultModal(false)}
+        onGoToLookalike={() => {
+          setShowResultModal(false);
+          document
+            .getElementById("lookalike-section")
+            ?.scrollIntoView({ behavior: "smooth" });
+        }}
+      />
     </section>
   );
 }

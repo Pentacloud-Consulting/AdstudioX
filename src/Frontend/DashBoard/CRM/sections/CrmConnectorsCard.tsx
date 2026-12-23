@@ -7,6 +7,8 @@ import {
   CheckCircle2,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
   RotateCcw,
@@ -68,6 +70,10 @@ export default function CrmConnectorsCard({
   const [clientSecrets, setClientSecrets] = useState<Record<CrmProvider, string>>({
     hubspot: "",
     zoho: "",
+  });
+  const [showSecrets, setShowSecrets] = useState<Record<CrmProvider, boolean>>({
+    hubspot: false,
+    zoho: false,
   });
   const [savingSetup, setSavingSetup] = useState<CrmProvider | null>(null);
   const [busyDisconnect, setBusyDisconnect] = useState<CrmProvider | null>(null);
@@ -369,22 +375,51 @@ export default function CrmConnectorsCard({
                       <label className="block text-[10px] font-semibold text-stone-600 mb-1">
                         Client Secret
                       </label>
-                      <input
-                        type="password"
-                        value={clientSecrets[conn.provider]}
-                        onChange={(e) =>
-                          setClientSecrets((prev) => ({
-                            ...prev,
-                            [conn.provider]: e.target.value,
-                          }))
-                        }
-                        placeholder={
-                          conn.configSource === "workspace"
-                            ? "Leave blank to keep saved"
-                            : "Enter App Client Secret"
-                        }
-                        className="w-full rounded-lg border border-orange-200 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-orange-300"
-                      />
+                      <div className="relative">
+                        <input
+                          type={showSecrets[conn.provider] ? "text" : "password"}
+                          autoComplete="new-password"
+                          value={clientSecrets[conn.provider]}
+                          onChange={(e) =>
+                            setClientSecrets((prev) => ({
+                              ...prev,
+                              [conn.provider]: e.target.value,
+                            }))
+                          }
+                          placeholder={
+                            conn.configSource === "workspace"
+                              ? "Leave blank to keep saved"
+                              : "Enter App Client Secret"
+                          }
+                          className="w-full rounded-lg border border-orange-200 pl-2.5 pr-8 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-orange-300"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowSecrets((prev) => ({
+                              ...prev,
+                              [conn.provider]: !prev[conn.provider],
+                            }))
+                          }
+                          aria-label={
+                            showSecrets[conn.provider]
+                              ? "Hide client secret"
+                              : "Show client secret"
+                          }
+                          title={
+                            showSecrets[conn.provider]
+                              ? "Hide secret"
+                              : "Show secret"
+                          }
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-[#EA580C] cursor-pointer"
+                        >
+                          {showSecrets[conn.provider] ? (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </div>
 

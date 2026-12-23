@@ -30,7 +30,7 @@ import {
 } from "@/Frontend/DashBoard/Campaigns";
 import { AssetsPage, TemplatesPage } from "@/Frontend/DashBoard/Creative Studio";
 import {
-  AudienceUploadPage,
+  CampaignAddDataPage,
   CrmAudienceBuilderPage,
 } from "@/Frontend/DashBoard/CRM";
 import {
@@ -710,7 +710,7 @@ export default function OverAll() {
           )}
 
           {activeNav === "audience-upload" && (
-            <AudienceUploadPage
+            <CampaignAddDataPage
               onOpenAudienceBuilder={() => setActiveNav("audiences")}
               onOpenIntegration={(ch) => setActiveNav(ch)}
             />

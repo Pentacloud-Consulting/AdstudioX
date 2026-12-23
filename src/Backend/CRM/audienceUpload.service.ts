@@ -661,19 +661,19 @@ export async function createMetaLookalikeAudience(params: {
   adAccountId: string;
   originAudienceId: string;
   name: string;
-  country: string;
+  country?: string;
   ratioPercent: number;
 }): Promise<{ id: string; name: string; country: string; ratioPercent: number }> {
   const name = params.name.trim();
   const originAudienceId = params.originAudienceId.trim();
-  const country = params.country.trim().toUpperCase();
+  const country = (params.country || "ALL").trim().toUpperCase();
   const ratioPercent = Math.min(10, Math.max(1, Math.round(params.ratioPercent)));
 
-  if (!name || !originAudienceId || !/^[A-Z]{2}$/.test(country)) {
+  if (!name || !originAudienceId) {
     throw new CrmServiceError(
       400,
       "invalid_request",
-      "Lookalike name, seed audience, and 2-letter country code (e.g. IN, US) are required."
+      "Lookalike name and seed audience are required."
     );
   }
 
@@ -692,6 +692,8 @@ export async function createMetaLookalikeAudience(params: {
   const actId = normalizeAdAccountId(params.adAccountId);
   const ratio = Number((ratioPercent / 100).toFixed(2));
 
+  // Meta Graph API v27+ removed country/location_spec from lookalike_spec;
+  // delivery locations are chosen on the ad set level instead.
   const created = await metaGraphFetch<{ id?: string }>(
     `/${encodeURIComponent(actId)}/customaudiences`,
     {
@@ -704,7 +706,6 @@ export async function createMetaLookalikeAudience(params: {
         origin_audience_id: originAudienceId,
         lookalike_spec: JSON.stringify({
           type: "similarity",
-          country,
           ratio,
         }),
       },

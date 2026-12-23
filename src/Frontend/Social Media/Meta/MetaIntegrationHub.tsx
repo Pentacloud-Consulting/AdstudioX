@@ -872,20 +872,24 @@ export default function MetaIntegrationHub({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  {!status.metaAccount.grantedScopes.includes("ads_read") && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAdsSetupPanel((v) => !v)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-sm hover:from-[#C2410C] hover:to-[#EA580C] transition-colors cursor-pointer"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>
-                        {showAdsSetupPanel
-                          ? "Close Ads Setup"
-                          : "Enable Paid Ads & Leads"}
-                      </span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowAdsSetupPanel((v) => !v)}
+                    className={
+                      !status.metaAccount.grantedScopes.includes("ads_read")
+                        ? "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] text-white text-xs font-semibold shadow-sm hover:from-[#C2410C] hover:to-[#EA580C] transition-colors cursor-pointer"
+                        : "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-orange-200 text-[#EA580C] text-xs font-semibold hover:bg-orange-50 transition-colors cursor-pointer"
+                    }
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>
+                      {showAdsSetupPanel
+                        ? "Close Ads Setup"
+                        : !status.metaAccount.grantedScopes.includes("ads_read")
+                        ? "Enable Paid Ads & Leads"
+                        : "Ads API Setup"}
+                    </span>
+                  </button>
 
                   <a
                     href="/api/integrations/meta/connect?switch=1"
@@ -929,10 +933,38 @@ export default function MetaIntegrationHub({
                       To sync live Ad Spend &amp; Meta Instant Lead Forms, either paste a{" "}
                       <strong>System User / Graph API Explorer Token</strong> with{" "}
                       <code>ads_read</code>, <code>ads_management</code>,{" "}
-                      <code>leads_retrieval</code> below, OR first enable{" "}
-                      <strong>Marketing API</strong> under{" "}
-                      <code>developers.facebook.com → App → Add Product</code> before clicking OAuth.
+                      <code>business_management</code> below, OR enable{" "}
+                      <strong>Marketing API</strong> on your Meta App and click <strong>Try OAuth</strong>.
                     </p>
+                    <div className="flex flex-wrap gap-2 pt-1.5">
+                      <a
+                        href="https://business.facebook.com/settings/ad-accounts"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#EA580C] hover:bg-orange-50"
+                      >
+                        <span>1. Ad Accounts</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a
+                        href="https://developers.facebook.com/apps"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#EA580C] hover:bg-orange-50"
+                      >
+                        <span>2. Meta Apps (Marketing API)</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                      <a
+                        href="https://developers.facebook.com/tools/explorer/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-orange-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-[#EA580C] hover:bg-orange-50"
+                      >
+                        <span>3. Graph API Explorer (Get Token)</span>
+                        <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-2">
