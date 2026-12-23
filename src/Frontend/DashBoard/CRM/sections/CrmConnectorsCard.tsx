@@ -491,7 +491,7 @@ export default function CrmConnectorsCard({
               )}
 
               <div className="flex items-center gap-2">
-                {!isConnected && conn.configured && (
+                {!isConnected && (
                   <button
                     type="button"
                     onClick={() =>
@@ -530,16 +530,23 @@ export default function CrmConnectorsCard({
                 ) : (
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
                       setOpenSetup((prev) => ({
                         ...prev,
-                        [conn.provider]: !prev[conn.provider],
-                      }))
-                    }
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#EA580C] hover:bg-orange-50 cursor-pointer"
+                        [conn.provider]: true,
+                      }));
+                      setSetupMessage({
+                        provider: conn.provider,
+                        type: "err",
+                        text: `Add ${meta.label} Client ID & Client Secret below (or in server .env.local) and click Save Credentials first.`,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#EA580C] to-[#F97316] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-95 cursor-pointer"
                   >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>Enter App Keys</span>
+                    <span>
+                      Connect {conn.provider === "hubspot" ? "HubSpot" : "Zoho"}
+                    </span>
+                    <ExternalLink className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
